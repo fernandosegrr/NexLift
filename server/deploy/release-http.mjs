@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { releaseConfig } from './release-config.js';
 import { artifactManifest } from './release-artifacts.mjs';
+import { ensureFoodCatalogMigration, ensureFoodCatalogSeeded } from './release-food-catalog.mjs';
 import { assertReleaseSchema } from './release-preflight.mjs';
 import { operationalLog } from '../src/operations/telemetry.js';
 import { logStartupFailure } from './release-diagnostics.mjs';
@@ -20,7 +21,9 @@ export async function startRelease({ env = process.env, providers, signals, exit
             const [identity] = await prisma.$queryRaw`SELECT shobj_description(oid,'pg_database') AS marker FROM pg_database WHERE datname=current_database()`;
             if (identity.marker !== env.NEXLIFT_DISPOSABLE_MARKER) throw new Error('Disposable identity rejected');
         }
+        await ensureFoodCatalogMigration(prisma);
         await assertReleaseSchema(prisma);
+        await ensureFoodCatalogSeeded(prisma);
         if (config.rehearsal && !providers) {
             const unavailable = async () => { throw new Error('External provider disabled'); };
             const { deterministicFallback } = await import('../src/modules/exercises/deduplicate.js');

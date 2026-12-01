@@ -82,9 +82,9 @@ function migrate(targetDb, entry = migrationFile) {
 }
 const history = targetDb => targetDb.db.$transaction(tx => readMigrationHistory(tx));
 
-async function stageHistoricalJob({ diary }) {
-    const stage = path.join(root, diary ? 'phase2-server' : 'pre-diary-server');
-    const excludedMigrations = diary ? [phase3Migration, currentMigration] : [firstDiaryMigration, phase3Migration, currentMigration];
+async function stageHistoricalJob({ diary, phase3 = false }) {
+    const stage = path.join(root, phase3 ? 'phase3-server' : diary ? 'phase2-server' : 'pre-diary-server');
+    const excludedMigrations = phase3 ? [currentMigration] : diary ? [phase3Migration, currentMigration] : [firstDiaryMigration, phase3Migration, currentMigration];
     await mkdir(path.join(stage, 'deploy'), { recursive: true });
     await copyFile(migrationFile, path.join(stage, 'deploy/release-migrate.mjs'));
     await symlink(path.join(serverDir, 'node_modules'), path.join(stage, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -95,6 +95,13 @@ async function stageHistoricalJob({ diary }) {
         if (!excludedMigrations.includes(name)) await cp(path.join(source, 'migrations', name), path.join(migrations, name), { recursive: true });
     }
     const current = await readFile(path.join(source, 'schema.prisma'), 'utf8');
+    if (phase3) {
+        const withoutCatalog = current.replace(/\r?\nmodel FoodCatalogItem \{[\s\S]*?\r?\n\}\r?\n/, '\n');
+        const catalogFields = /^ {2}(?:basisUnit +String\?|portionLabel +String\?|portionQuantity +Float\?|preparation +String\?|sourceVersion +String\?|externalId +String\?|missingNutrients +String\[\])[^\r\n]*\r?\n/gm;
+        assert.equal([...withoutCatalog.matchAll(catalogFields)].length, 7, 'Unexpected catalog fields in schema');
+        await writeFile(path.join(stage, 'prisma/schema.prisma'), withoutCatalog.replace(catalogFields, ''));
+        return path.join(stage, 'deploy/release-migrate.mjs');
+    }
     const withoutNewModels = current
         .replace(/\r?\nmodel DiaryMealTemplate \{[\s\S]*?\r?\n\}\r?\n/, '\n')
         .replace(/\r?\nmodel FoodCatalogItem \{[\s\S]*?\r?\n\}\r?\n/, '\n');
@@ -401,6 +408,54 @@ try {
     await live.shutdown();
     live = undefined;
     assert.deepEqual(exits, [0]);
+
+    // Ensayo exacto de producción (3ebb268 con 6 migraciones → arranque HTTP aplica 202612010001_food_catalog y siembra 8,232 alimentos)
+    const fromPhase3 = await target('a5');
+    migrate(fromPhase3, await stageHistoricalJob({ diary: true, phase3: true }));
+    seed(fromPhase3);
+    const phase3Snapshot = await snapshot(fromPhase3);
+    const phase3History = await history(fromPhase3);
+    assert.deepEqual(phase3History.pending, [currentMigration]);
+    assert.equal(phase3History.rows.length, 6);
+    const autoExits = [];
+    live = await startRelease({
+        env: {
+            ...migrationEnv(fromPhase3), NEXLIFT_HTTP_TRANSPORT: 'express', NEXLIFT_REPLICAS: '1',
+            NEXLIFT_BIND_HOST: host, PORT: String(await freePort()), JWT_SECRET: jwtSecret, NEXLIFT_TRUSTED_PROXY_CIDRS: '127.0.0.1/32',
+        },
+        providers: fakeProviders({ diaryPhotoProvider: rejected, diaryProductProvider: blockedProduct, coachProvider: rejected, chooseExercisesForDay: rejected }),
+        signals: new EventEmitter(), exit: code => autoExits.push(code),
+    });
+    const autoPort = live.server.address().port;
+    const autoToken = jwt.sign({ userId: owner, tokenVersion: 0 }, jwtSecret, { expiresIn: '5m' });
+    const searchRes = await fetch(`http://${host}:${autoPort}/api/diary/foods?q=tortilla+de+maiz`, {
+        headers: { Authorization: 'Bearer ' + autoToken },
+    });
+    assert.equal(searchRes.status, 200);
+    const searchBody = await searchRes.json();
+    assert(searchBody.total >= 5 && searchBody.items[0].name.includes('Tortilla de maíz'));
+    assert.equal(await fromPhase3.db.foodCatalogItem.count(), 8232);
+    assert.deepEqual((await history(fromPhase3)).pending, []);
+    assert.deepEqual(await snapshot(fromPhase3), phase3Snapshot);
+    await live.shutdown();
+    live = undefined;
+    assert.deepEqual(autoExits, [0]);
+    // Segundo arranque sobre la misma base ya migrada y sembrada (debe ser idempotente y sin duplicados)
+    const restartExits = [];
+    live = await startRelease({
+        env: {
+            ...migrationEnv(fromPhase3), NEXLIFT_HTTP_TRANSPORT: 'express', NEXLIFT_REPLICAS: '1',
+            NEXLIFT_BIND_HOST: host, PORT: String(await freePort()), JWT_SECRET: jwtSecret, NEXLIFT_TRUSTED_PROXY_CIDRS: '127.0.0.1/32',
+        },
+        providers: fakeProviders({ diaryPhotoProvider: rejected, diaryProductProvider: blockedProduct, coachProvider: rejected, chooseExercisesForDay: rejected }),
+        signals: new EventEmitter(), exit: code => restartExits.push(code),
+    });
+    assert.equal(await fromPhase3.db.foodCatalogItem.count(), 8232);
+    assert.equal((await history(fromPhase3)).rows.length, 7);
+    await live.shutdown();
+    live = undefined;
+    assert.deepEqual(restartExits, [0]);
+    evidence.checked.push('Base de 6 migraciones (3ebb268): arranque HTTP aplica 202612010001_food_catalog atómicamente, siembra 8,232 alimentos, conserva datos previos y reinicia idempotente');
 
     const full = path.join(root, 'system-phase3');
     const recoveryFile = path.join(serverDir, 'deploy/release-recovery.mjs');
