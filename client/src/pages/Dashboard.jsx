@@ -256,7 +256,7 @@ export default function Dashboard() {
     ];
 
     return (
-        <div className="home-screen space-y-3 animate-fade-in max-w-2xl mx-auto pb-4">
+        <div className="home-screen animate-fade-in max-w-2xl mx-auto pb-4">
             <RemoteStatus fetching={remote.isFetching} stale={remote.isStale} error={remote.error} updatedAt={remote.dataUpdatedAt} retry={() => { void remote.refetch(); }} />
             <div className="home-heading">
                 <h1>{user?.firstName ? `Hola, ${user.firstName}` : 'Inicio'}</h1>
@@ -267,7 +267,7 @@ export default function Dashboard() {
                 <section className="home-workout">
                     <div className="home-workout-meta">
                         <span><Dumbbell size={15} aria-hidden /> {activeRoutine.name}</span>
-                        {phaseChip && <span>{phaseChip.label}{activeRoutine.currentWeek ? ` · sem. ${activeRoutine.currentWeek}` : ''}</span>}
+                        {phaseChip && <span className="home-workout-phase">{phaseChip.label}{activeRoutine.currentWeek ? ` · sem. ${activeRoutine.currentWeek}` : ''}</span>}
                     </div>
                     <h2>{isRestToday ? 'Día de descanso' : nextDay?.dayName || 'Tu entrenamiento'}</h2>
                     {nextDay && !isRestToday ? (
@@ -308,19 +308,22 @@ export default function Dashboard() {
                 {statsCards.map(({ icon: Icon, value, label }) => (
                     <div key={label} className="home-stat">
                         <p className="home-stat-number tabular-nums"><Icon size={15} aria-hidden />{value}</p>
-                        <p className="text-xs text-[var(--text-secondary)] mt-0.5">{label}</p>
+                        <p>{label}</p>
                     </div>
                 ))}
             </div>
 
             <Link to="/diary" className="home-diary">
-                <BookOpen size={19} aria-hidden />
-                <strong>Diario</strong>
+                <span className="home-diary-icon"><BookOpen size={18} aria-hidden /></span>
+                <span>
+                    <strong>Diario</strong>
+                    <small>Comidas, macros y actividad</small>
+                </span>
                 <ArrowUpRight size={17} aria-hidden />
             </Link>
 
             {/* Daily Check-in — Hábitos rápidos (1 toque) */}
-            <div className="bg-[var(--bg-card)] rounded-2xl p-3 space-y-2">
+            <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-[20px] p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
                     <p className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
                         Check-in de hoy
@@ -369,10 +372,10 @@ export default function Dashboard() {
             </div>
 
             {/* Volumen semanal — kg×reps (tonelaje), no peso corporal */}
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-[var(--border)] px-1 py-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 bg-[var(--bg-card)] border border-[var(--border)] rounded-[20px] px-4 py-3.5">
                 <p className="text-sm text-[var(--text-secondary)]">Volumen esta semana</p>
-                <p className="font-bold text-lg tabular-nums">
-                    {(stats?.weeklyVolume || 0).toLocaleString('es')}
+                <p className="font-bold text-xl tabular-nums tracking-tight">
+                    {(stats?.weeklyVolume || 0).toLocaleString('es-MX')}
                     <span className="text-xs font-semibold text-[var(--text-secondary)] ml-1">kg×reps</span>
                 </p>
             </div>

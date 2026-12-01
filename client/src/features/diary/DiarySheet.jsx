@@ -104,37 +104,37 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
                     <input ref={camera} type="file" accept="image/*" capture="environment" hidden aria-label="Archivo de cámara" onChange={selectPhoto} />
                     <input ref={gallery} type="file" accept={photoTypes} hidden aria-label="Archivo de galería" onChange={selectPhoto} />
                     {readPhotoDraft(draftKey) && (
-                        <button className="diary-option" type="button" onClick={() => setPhoto({})}>
-                            <span className="diary-option-icon"><PencilLine size={22} aria-hidden /></span>
-                            <span><strong>Retomar borrador</strong><small>Continúa la revisión de esta comida</small></span>
-                            <ChevronRight size={19} aria-hidden />
+                        <button className="diary-resume-pill" type="button" onClick={() => setPhoto({})}>
+                            <PencilLine size={18} aria-hidden />
+                            <span><strong>Retomar borrador</strong><small>Continúa la revisión pendiente</small></span>
+                            <ChevronRight size={17} aria-hidden />
                         </button>
                     )}
-                    <button className="diary-option" type="button" onClick={() => { setCameraHint(true); camera.current.click(); }}>
-                        <span className="diary-option-icon"><Camera size={22} aria-hidden /></span>
-                        <span><strong>Tomar foto</strong><small>Usa la cámara del teléfono</small></span>
-                        <ChevronRight size={19} aria-hidden />
-                    </button>
-                    <button className="diary-option" type="button" onClick={() => gallery.current.click()}>
-                        <span className="diary-option-icon"><Images size={22} aria-hidden /></span>
-                        <span><strong>Elegir de la galería</strong><small>Selecciona una foto de tu plato</small></span>
-                        <ChevronRight size={19} aria-hidden />
-                    </button>
-                    <button className="diary-option" type="button" onClick={() => choose('search')}>
-                        <span className="diary-option-icon"><Search size={22} aria-hidden /></span>
-                        <span><strong>Buscar alimentos</strong><small>Elige del catálogo y ajusta la porción</small></span>
-                        <ChevronRight size={19} aria-hidden />
-                    </button>
-                    <button className="diary-option" type="button" onClick={() => { setPicked(null); setForm(initialFood); choose('manual'); }}>
-                        <span className="diary-option-icon"><PencilLine size={22} aria-hidden /></span>
-                        <span><strong>Captura manual</strong><small>Ingresa el peso, las kcal y los macros</small></span>
-                        <ChevronRight size={19} aria-hidden />
-                    </button>
-                    <div className="diary-quick-options" aria-label="Registro rápido">
+                    <div className="diary-primary-methods" aria-label="Acciones principales de registro">
+                        <button className="diary-hero-tile diary-hero-tile--accent" type="button" onClick={() => { setCameraHint(true); camera.current.click(); }}>
+                            <span className="diary-hero-tile-icon"><Camera size={22} aria-hidden /></span>
+                            <strong>Tomar foto</strong>
+                            <small>Cámara</small>
+                        </button>
+                        <button className="diary-hero-tile" type="button" onClick={() => choose('search')}>
+                            <span className="diary-hero-tile-icon"><Search size={22} aria-hidden /></span>
+                            <strong>Buscar alimentos</strong>
+                            <small>Catálogo</small>
+                        </button>
+                        <button className="diary-hero-tile" type="button" onClick={() => { setPicked(null); setForm(initialFood); choose('manual'); }}>
+                            <span className="diary-hero-tile-icon"><PencilLine size={22} aria-hidden /></span>
+                            <strong>Captura manual</strong>
+                            <small>Kcal y macros</small>
+                        </button>
+                    </div>
+                    <div className="diary-quick-options" aria-label="Más formas de registrar">
+                        <button type="button" onClick={() => gallery.current.click()}>
+                            <Images size={18} aria-hidden /><strong>Elegir de la galería</strong>
+                        </button>
                         {quickMethods.map(([id, label, icon]) => {
                             const Icon = icon;
                             return <button type="button" key={id} onClick={() => setQuick(id)}>
-                                <Icon size={19} aria-hidden /><strong>{label}</strong>
+                                <Icon size={18} aria-hidden /><strong>{label}</strong>
                             </button>;
                         })}
                     </div>

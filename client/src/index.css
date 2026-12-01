@@ -1,23 +1,25 @@
 @import "tailwindcss";
 
-/* Custom CSS Variables for NexLift theme (OLED) */
+/* Custom CSS Variables for NexLift theme (OLED + Graphite + Desaturated Violet) */
 :root {
-  --primary: #bcadd7;
-  --on-primary: #181321;
-  --selected-surface: #30273d;
-  --selected-border: #5b4b72;
-  --selected-text: #ded1f1;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --danger: #ef4444;
-  --bg-dark: #000;
-  --bg-main: #000;
-  --bg-card: #161616;
-  --bg-card-hover: #232323;
-  --text-primary: #ffffff;
-  --text-secondary: #b7b7b7;
-  --text-tertiary: #a0a0a0;
-  --border: #303030;
+  --primary: #c0b1df;
+  --primary-soft: #9d8cc4;
+  --on-primary: #140f1e;
+  --selected-surface: #282136;
+  --selected-border: #5a4a78;
+  --selected-text: #e6dcf8;
+  --success: #34d399;
+  --warning: #f5b942;
+  --danger: #f87171;
+  --bg-dark: #000000;
+  --bg-main: #000000;
+  --bg-card: #121216;
+  --bg-card-hover: #1c1c23;
+  --bg-elevated: #18181f;
+  --text-primary: #f6f5f9;
+  --text-secondary: #a8a6b3;
+  --text-tertiary: #84818f;
+  --border: #26252f;
 }
 
 /* Touch targets ≥44px (a11y / dedos en el gym) */

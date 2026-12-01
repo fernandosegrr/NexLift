@@ -39,7 +39,7 @@ export function PhotoMealSheet({ file, date, initialMeal, draftKey, busy, onClos
         update(rows);
         setReview(true);
         setPhoto(null);
-        dialogBody.current?.closest('dialog')?.scrollTo({ top: 0 });
+        dialogBody.current?.closest('.diary-sheet-inner')?.scrollTo({ top: 0 });
     };
     const analyze = async () => {
         if (!photo || analysis.current) return;

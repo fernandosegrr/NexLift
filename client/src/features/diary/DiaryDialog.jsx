@@ -4,8 +4,10 @@ import { Portal } from '../../components/ui/Portal';
 
 export function DiarySheet({ title, subtitle, busy, onClose, children, variant }) {
     const dialog = useRef(null);
+    const body = useRef(null);
     useLayoutEffect(() => {
         const node = dialog.current;
+        const scroller = body.current;
         const viewport = window.visualViewport;
         const fit = () => {
             const height = viewport?.height ?? window.innerHeight;
@@ -14,11 +16,11 @@ export function DiarySheet({ title, subtitle, busy, onClose, children, variant }
             node.style.setProperty('--sheet-bottom', `${bottom}px`);
             node.toggleAttribute('data-keyboard', bottom > 100);
             const active = document.activeElement;
-            if (node.contains(active) && active.matches('input, textarea, select')) {
-                const bounds = node.getBoundingClientRect();
+            if (scroller && node.contains(active) && active.matches('input, textarea, select')) {
+                const bounds = scroller.getBoundingClientRect();
                 const target = active.getBoundingClientRect();
-                if (target.bottom > bounds.bottom - 8) node.scrollTop += target.bottom - bounds.bottom + 8;
-                else if (target.top < bounds.top + 8) node.scrollTop -= bounds.top - target.top + 8;
+                if (target.bottom > bounds.bottom - 10) scroller.scrollTop += target.bottom - bounds.bottom + 14;
+                else if (target.top < bounds.top + 10) scroller.scrollTop -= bounds.top - target.top + 14;
             }
         };
         fit();
@@ -40,15 +42,17 @@ export function DiarySheet({ title, subtitle, busy, onClose, children, variant }
                     const bounds = event.currentTarget.getBoundingClientRect();
                     if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
                 }}>
-                <div className="diary-sheet-inner">
+                <div className="diary-sheet-chrome">
                     <div className="diary-handle" aria-hidden />
                     <header className="diary-sheet-header">
                         <div>
                             <h2 id="diary-sheet-title">{title}</h2>
                             {subtitle && <p>{subtitle}</p>}
                         </div>
-                        <button autoFocus type="button" className="diary-icon" aria-label="Cerrar panel" onClick={onClose} disabled={busy}><X size={21} aria-hidden /></button>
+                        <button autoFocus type="button" className="diary-icon diary-sheet-close" aria-label="Cerrar panel" onClick={onClose} disabled={busy}><X size={20} aria-hidden /></button>
                     </header>
+                </div>
+                <div ref={body} className="diary-sheet-inner">
                     {children}
                 </div>
             </dialog>

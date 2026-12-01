@@ -32,14 +32,14 @@ function MealCard({ group, entries, closed, busy, onEdit, onAdd }) {
     const { id, label, Icon } = group;
     const sum = totals(entries);
     return (
-        <section className="diary-card diary-meal" aria-label={label}>
+        <section className="diary-card diary-meal" data-meal={id} aria-label={label}>
             <header className="diary-card-header">
-                <span className="diary-card-icon"><Icon size={20} aria-hidden /></span>
+                <span className="diary-card-icon"><Icon size={18} aria-hidden /></span>
                 <div>
                     <h3>{label}</h3>
                     <p>{entries.length ? `${amount(sum.kcal, true)} kcal · ${entries.length} ${entries.length === 1 ? 'alimento' : 'alimentos'}` : 'Sin alimentos registrados'}</p>
                 </div>
-                {!closed && <button type="button" className="diary-icon diary-add" aria-label={`Agregar a ${label}`} disabled={busy} onClick={() => onAdd(id)}><Plus size={22} aria-hidden /></button>}
+                {!closed && <button type="button" className="diary-icon diary-add" aria-label={`Agregar a ${label}`} disabled={busy} onClick={() => onAdd(id)}><Plus size={21} aria-hidden /></button>}
             </header>
             {entries.length > 0 && (
                 <ul className="diary-entry-list">
@@ -137,7 +137,8 @@ export default function Diary() {
         const update = () => {
             const inset = parseFloat(getComputedStyle(target).top) || 0;
             const viewportTop = scroller.getBoundingClientRect().top + inset;
-            setCompact(card.getBoundingClientRect().bottom <= viewportTop + target.offsetHeight + 7);
+            const bottom = card.getBoundingClientRect().bottom;
+            setCompact(prev => (prev ? bottom <= viewportTop + 148 : bottom <= viewportTop + 108));
         };
         update();
         scroller.addEventListener('scroll', update, { passive: true });
@@ -181,15 +182,16 @@ export default function Diary() {
                 <button type="button" className="diary-icon diary-settings" aria-label="Personalizar diario" disabled={!data || busy} onClick={() => setPanel({ type: 'preferences' })}><SlidersHorizontal size={21} aria-hidden /></button>
             </div>
             <header ref={header} className="diary-calendar" data-compact={compact && data ? 'true' : 'false'}>
+                {compact && data && <div className="diary-calendar-glass liquid-surface liquid-surface--refract" aria-hidden="true" />}
                 <div className="diary-calendar-controls">
-                    <button type="button" className="diary-date-button" disabled={busy} onClick={() => setPanel({ type: 'date' })}><CalendarDays size={17} aria-hidden /> {topDate}</button>
-                    <span className="diary-week-label">{shortDate(week[0])} – {shortDate(week[6])}</span>
+                    <button type="button" className="diary-date-button" disabled={busy} onClick={() => setPanel({ type: 'date' })}><CalendarDays size={16} aria-hidden /> {topDate}</button>
+                    <span className="diary-week-label">{compact && data ? shortDate(date) : `${shortDate(week[0])} – ${shortDate(week[6])}`}</span>
                     <div className="diary-week-arrows">
-                        <button type="button" className="diary-icon" aria-label="Semana anterior" disabled={busy || date < '2000-01-08'} onClick={() => select(shiftTrainingCivilDate(date, -7))}><ChevronLeft size={20} aria-hidden /></button>
-                        <button type="button" className="diary-icon" aria-label="Semana siguiente" disabled={busy || date >= '9999-12-18'} onClick={() => select(shiftTrainingCivilDate(date, 7))}><ChevronRight size={20} aria-hidden /></button>
+                        <button type="button" className="diary-icon" aria-label="Semana anterior" disabled={busy || date < '2000-01-08'} onClick={() => select(shiftTrainingCivilDate(date, -7))}><ChevronLeft size={19} aria-hidden /></button>
+                        <button type="button" className="diary-icon" aria-label="Semana siguiente" disabled={busy || date >= '9999-12-18'} onClick={() => select(shiftTrainingCivilDate(date, 7))}><ChevronRight size={19} aria-hidden /></button>
                     </div>
                 </div>
-                <div className="diary-week" aria-label="Días de la semana">
+                <div className="diary-week" aria-label="Días de la semana" hidden={compact && !!data}>
                     {week.map((value, index) => {
                         const status = statuses.get(value);
                         const state = status?.closed ? ', cerrado' : status?.entries ? ', con alimentos' : '';
@@ -202,7 +204,6 @@ export default function Diary() {
                 </div>
                 {compact && data && (
                     <div className="diary-condensed" aria-label="Resumen nutricional compacto">
-                        <div className="diary-calendar-glass liquid-surface" aria-hidden="true" />
                         {metrics.map(metric => <Macro key={metric.key} metric={metric} value={day.entries.length ? total[metric.key] : null} goal={goals[metric.key]} compact />)}
                     </div>
                 )}
@@ -270,7 +271,7 @@ export default function Diary() {
                         {!day.closed && <button type="button" className="diary-back" disabled={busy || day.supplements.length >= 30} onClick={() => setPanel({ type: 'supplements' })}><Plus size={18} aria-hidden /> Agregar suplemento</button>}
                     </TrackingCard>}
                 </div>
-                {!day.closed && <button type="button" className="diary-register diary-primary" onClick={() => add('breakfast')} disabled={busy}><Plus size={22} aria-hidden /> Registrar</button>}
+                {!day.closed && <button type="button" className="diary-register liquid-surface liquid-surface--refract" onClick={() => add('breakfast')} disabled={busy}><Plus size={20} strokeWidth={2.4} aria-hidden /> <span>Registrar</span></button>}
             </>}
 
             {panel?.type === 'date' && <DateSheet date={date} today={today} onClose={close} onSelect={select} />}

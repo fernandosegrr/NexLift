@@ -5,6 +5,7 @@ import ConnectionStatus from '../../features/offline/ConnectionStatus';
 import { useAuth } from '../../context/AuthContext';
 import { applyOpaqueSurfaces } from '../../utils/appearance';
 import SyncStatus from './SyncStatus';
+import LiquidGlassDefs from './LiquidGlassDefs';
 import './shell.css';
 
 const destinations = [
@@ -29,7 +30,13 @@ export default function Layout() {
     const activeDestination = destinations.findIndex(destination => matches(pathname, destination));
 
     useLayoutEffect(() => { if (main.current) main.current.scrollTop = 0; }, [pathname]);
-    useLayoutEffect(() => { applyOpaqueSurfaces(); }, []);
+    useLayoutEffect(() => {
+        applyOpaqueSurfaces();
+        const mq = window.matchMedia?.('(prefers-reduced-transparency: reduce)');
+        const sync = () => applyOpaqueSurfaces();
+        mq?.addEventListener?.('change', sync);
+        return () => mq?.removeEventListener?.('change', sync);
+    }, []);
     useEffect(() => {
         const viewport = window.visualViewport;
         const sync = () => {
@@ -49,6 +56,7 @@ export default function Layout() {
 
     return (
         <div ref={shell} className={`app-shell${workout ? ' app-shell--workout' : ''}${diary ? ' app-shell--diary' : ''}`}>
+            <LiquidGlassDefs />
             <header className="app-masthead">
                 <div className="app-masthead-inner">
                     <Link to="/" className="app-wordmark" aria-label="NexLift, inicio">
@@ -69,7 +77,7 @@ export default function Layout() {
                     <Outlet />
                 </div>
             </main>
-            <nav className="app-nav liquid-surface" aria-label="Navegación principal" style={{ '--nav-destination': activeDestination }}>
+            <nav className="app-nav liquid-surface liquid-surface--refract" aria-label="Navegación principal" style={{ '--nav-destination': activeDestination }}>
                 <Link to="/" className="app-wordmark app-nav-brand" aria-label="NexLift, inicio">
                     <img src="/logo.png" alt="" width="34" height="34" /><span>NexLift</span>
                 </Link>

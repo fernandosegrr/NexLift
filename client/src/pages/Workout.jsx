@@ -1315,16 +1315,11 @@ function WorkoutPage() {
         <div className="workout-screen min-h-[calc(100dvh-4rem)] max-w-lg mx-auto">
             {offlineContext && <p role="status" className="mb-3 text-sm text-amber-400">Sin conexión: recuperamos el día del borrador de esta cuenta. El historial mostrado puede estar desactualizado; los guardados esperan comprobante.</p>}
 
-            {/* Timer — sobre bottom nav + safe area iOS */}
+            {/* Timer — cápsula Liquid Glass sobre bottom nav + safe area iOS */}
             {restTimer.secondsLeft !== null && (
                 <Portal>
-                <div
-                    className="workout-timer"
-                >
-                    <div className={`flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-full shadow-xl border transition-colors ${restTimer.isDone
-                        ? 'bg-[var(--success)]/90 border-[var(--success)] text-white'
-                        : 'bg-[var(--bg-card)] border-[var(--primary)]/40 text-[var(--text-primary)]'
-                        }`}>
+                <div className="workout-timer">
+                    <div className={`workout-timer-pill liquid-surface liquid-surface--refract${restTimer.isDone ? ' workout-timer-pill--done' : ''}`}>
                         {restTimer.isDone ? (
                             <>
                                 <Check size={16} strokeWidth={3} aria-hidden />
@@ -1333,7 +1328,7 @@ function WorkoutPage() {
                         ) : (
                             <>
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Descansa</span>
-                                <span className="font-black text-lg tabular-nums leading-none" role="timer">
+                                <span className="font-bold text-lg tabular-nums leading-none" role="timer">
                                     {Math.floor(restTimer.secondsLeft / 60)}:{String(restTimer.secondsLeft % 60).padStart(2, '0')}
                                 </span>
                             </>
@@ -1342,7 +1337,7 @@ function WorkoutPage() {
                             type="button"
                             onClick={restTimer.stop}
                             aria-label="Cerrar temporizador de descanso"
-                            className="ml-1 p-2 -mr-1 min-w-[44px] min-h-[44px] rounded-full hover:bg-white/10 transition-colors active:scale-90 flex items-center justify-center"
+                            className="p-2 min-w-[40px] min-h-[40px] rounded-full hover:bg-white/10 transition-colors active:scale-90 flex items-center justify-center"
                         >
                             <X size={16} />
                         </button>

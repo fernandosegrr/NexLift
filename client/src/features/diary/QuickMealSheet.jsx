@@ -218,7 +218,7 @@ export default function QuickMealSheet({ method, date, initialMeal, draftKey, bu
         store({ ...draft, rows: [...draft.rows, ...rows] });
         setNotice(message ?? '');
         setView('batch');
-        body.current?.closest('dialog')?.scrollTo({ top: 0 });
+        body.current?.closest('.diary-sheet-inner')?.scrollTo({ top: 0 });
     };
     const subtitle = `${mealGroups.find(group => group.id === draft.meal)?.label} · ${weekday(date)}`;
     return <DiarySheet title={titles[view]} subtitle={subtitle} busy={busy} variant={view === 'batch' ? 'photo' : undefined} onClose={onClose}>
