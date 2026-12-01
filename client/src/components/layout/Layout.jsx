@@ -73,7 +73,7 @@ export default function Layout() {
             <main ref={main} className="app-main">
                 <div className="app-content">
                     <ConnectionStatus />
-                    <SyncStatus showDraftNotice={workout || pathname.startsWith('/routines') || pathname === '/settings'} />
+                    <SyncStatus />
                     <Outlet />
                 </div>
             </main>
