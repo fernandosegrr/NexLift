@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { diagnoseStartup } from './release-diagnostics.mjs';
 import { businessCatalog, expectedReleaseCatalog } from './releaseGate.js';
 import { compareCatalog } from '../audit/postgresql/audit-tools.mjs';
 import { readMigrationHistory, migrationFiles } from '../src/services/migrationHistory.js';
@@ -91,7 +92,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         const { PrismaClient } = await import('@prisma/client');
         const prisma = new PrismaClient({ datasources: { db: { url } } });
         try { console.log(JSON.stringify(await releasePreflight(prisma, { phase: process.argv[2] || 'current' }))); }
-        catch { console.error('Read-only preflight rejected; no repair performed'); process.exitCode = 1; }
+        catch (error) {
+            console.error(JSON.stringify({ event: 'preflight_failed', ...diagnoseStartup(error) }));
+            process.exitCode = 1;
+        }
         finally { await prisma.$disconnect(); }
     }
 }

@@ -178,6 +178,25 @@ try {
     assert.deepEqual(await snapshot(upgraded), original);
     assert.deepEqual((await history(upgraded)).rows, baseHistory.rows);
     await assert.rejects(releasePreflight(upgraded.db), /migraciones requeridas pendientes/);
+    const rejectedStartup = spawnSync(process.execPath, [path.join(serverDir, 'deploy/release-http.mjs')], {
+        cwd: root, env: { ...migrationEnv(upgraded), NEXLIFT_HTTP_TRANSPORT: 'express', NEXLIFT_REPLICAS: '1',
+            NEXLIFT_BIND_HOST: '127.0.0.1', PORT: String(await freePort()), JWT_SECRET: randomUUID() + randomUUID() },
+        windowsHide: true, encoding: 'utf8', timeout: 15000,
+    });
+    assert.equal(rejectedStartup.status, 1);
+    const startupDiagnostic = JSON.parse(rejectedStartup.stderr.trim());
+    assert.equal(startupDiagnostic.event, 'startup_failed');
+    assert.equal(startupDiagnostic.code, 'MIGRATIONS_PENDING');
+    assert(!rejectedStartup.stderr.includes(upgraded.url));
+    const rejectedPreflight = spawnSync(process.execPath, [path.join(serverDir, 'deploy/release-preflight.mjs'), 'current'], {
+        cwd: root, env: migrationEnv(upgraded), windowsHide: true, encoding: 'utf8', timeout: 15000,
+    });
+    assert.equal(rejectedPreflight.status, 1);
+    const preflightDiagnostic = JSON.parse(rejectedPreflight.stderr.trim());
+    assert.equal(preflightDiagnostic.event, 'preflight_failed');
+    assert.equal(preflightDiagnostic.code, 'MIGRATIONS_PENDING');
+    assert(!rejectedPreflight.stderr.includes(upgraded.url));
+    evidence.checked.push('Arranque y preflight distinguen migraciones pendientes sin exponer el destino');
     evidence.checked.push('Fase 2: volcado y restauración en base vacía con el historial intacto');
 
     migrate(upgraded);
@@ -193,6 +212,7 @@ try {
     assert.deepEqual(await snapshot(upgraded), original);
     evidence.checked.push('Job del Dockerfile: solo Fase 3 aplicada, segundo intento sin cambios y datos de Fase 2 intactos');
     console.log(evidence.checked.join('\n'));
+    const reportedChecks = evidence.checked.length;
     const preflight = await releasePreflight(upgraded.db);
     assert.equal(preflight.appliedMigrations, 6);
     assert.equal(preflight.counts.DiaryMealTemplate, 0);
@@ -322,7 +342,7 @@ try {
     assert.equal(evidence.modelCalls, 0);
     assert.equal(evidence.externalAttempts, 0);
     await writeFile(path.join(root, 'resultado.json'), JSON.stringify(evidence, null, 2) + '\n', { mode: 0o600 });
-    console.log(evidence.checked.slice(2).join('\n'));
+    console.log(evidence.checked.slice(reportedChecks).join('\n'));
     console.log('Llamadas a modelos: 0. Tráfico externo: 0.');
 } finally {
     globalThis.fetch = nativeFetch;

@@ -3,13 +3,16 @@
 const fields = new Set(['NODE_ENV', 'NEXLIFT_HTTP_TRANSPORT', 'NEXLIFT_FASTIFY_ACTIVATION',
     'NEXLIFT_RELEASE_MODE', 'JWT_SECRET', 'NEXLIFT_RELEASE_DATABASE_URL', 'NEXLIFT_REPLICAS',
     'NEXLIFT_OFFLINE_SYNC_ENABLED', 'NEXLIFT_CONFLICT_RESOLUTION_ENABLED', 'NEXLIFT_WEB_SESSION_REHEARSAL',
-    'NEXLIFT_BACKUP_PRUNE_ENABLED', 'PORT', 'NEXLIFT_BIND_HOST', 'NEXLIFT_TRUSTED_PROXY_CIDRS', 'CORS_ORIGIN']);
+    'NEXLIFT_BACKUP_PRUNE_ENABLED', 'NEXLIFT_COACH_ENABLED', 'PORT', 'NEXLIFT_BIND_HOST', 'NEXLIFT_TRUSTED_PROXY_CIDRS', 'CORS_ORIGIN']);
 const schemaReasons = new Map([
     ['Falta registrar el historial de migraciones.', 'MIGRATION_HISTORY_MISSING'],
     ['Metadatos de migración con columnas incompatibles.', 'MIGRATION_HISTORY_INCOMPATIBLE'],
     ['Historial de migraciones inconsistente o incompatible con el código.', 'MIGRATION_HISTORY_INCOMPATIBLE'],
     ['Hay migraciones requeridas pendientes.', 'MIGRATIONS_PENDING'],
+    ['Hay migraciones requeridas pendientes para Diario.', 'MIGRATIONS_PENDING'],
+    ['Required migration history incomplete', 'MIGRATION_HISTORY_INCOMPLETE'],
     ['Esquema incompatible: readiness rechazada.', 'SCHEMA_MISMATCH'],
+    ['Schema mismatch: preflight rejected', 'SCHEMA_MISMATCH'],
     ['Operation journal schema incompatible', 'OPERATION_JOURNAL_MISMATCH']
 ]);
 const dependencyReasons = new Map([
@@ -32,6 +35,8 @@ export function diagnoseStartup(error) {
     if (fields.has(field)) return { code: 'RELEASE_CONFIGURATION_REJECTED', field,
         message: 'Required runtime configuration is missing or invalid. Check this variable in the service environment.' };
     const schema = schemaReasons.get(error?.message);
+    if (schema === 'MIGRATIONS_PENDING') return { code: schema,
+        message: 'Required Prisma migrations are pending for this database. Review the approved migration procedure before starting this image.' };
     if (schema) return { code: schema,
         message: 'Schema preflight rejected startup. Preserve data and review the baseline separately; do not run db push or force migrations.' };
     const dependency = dependencyReasons.get(error?.code) || dependencyReasons.get(error?.errorCode);

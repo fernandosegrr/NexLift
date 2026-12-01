@@ -56,6 +56,9 @@ test('10 invalid runtime values fail safely without printing supplied secrets', 
     assert.equal(diagnoseStartup({ errorCode: 'P1000' }).code, 'DATABASE_AUTHENTICATION_FAILED');
     assert.equal(diagnoseStartup(new Error('Falta registrar el historial de migraciones.')).code, 'MIGRATION_HISTORY_MISSING');
     assert.equal(diagnoseStartup(new Error('Hay migraciones requeridas pendientes.')).code, 'MIGRATIONS_PENDING');
+    assert.equal(diagnoseStartup(new Error('Hay migraciones requeridas pendientes para Diario.')).code, 'MIGRATIONS_PENDING');
+    assert.equal(diagnoseStartup(new Error('Required migration history incomplete')).code, 'MIGRATION_HISTORY_INCOMPLETE');
+    assert.equal(diagnoseStartup(new Error('Schema mismatch: preflight rejected')).code, 'SCHEMA_MISMATCH');
     assert.equal(diagnoseStartup(new Error('Esquema incompatible: readiness rechazada.')).code, 'SCHEMA_MISMATCH');
 });
 test('10 disposable release requires local database name and identity; ordinary URL cannot opt in', () => {
@@ -81,6 +84,8 @@ test('10 release Dockerfile separates builder, CLI job and pruned non-root HTTP 
     assert.match(text, /npm ci/); assert.match(text, /prune --omit=dev/); assert.match(text, /USER node/);
     assert.match(text, /STOPSIGNAL SIGTERM/); assert.match(text, /http-healthcheck.mjs/);
     assert.match(text, /CMD \["node", "deploy\/release-http.mjs"\]/);
+    assert.match(text, /COPY --from=builder .*\/sharp\/node_modules\/@img\/ .*\/sharp\/node_modules\/@img\//);
+    assert.match(text, /RUN node .*import sharp from 'sharp'.*\.jpeg\(\)\.toBuffer\(\)/);
     assert(!/db push|migrate dev|npm install|ARG .*SECRET|COPY \. /i.test(text));
 });
 test('10 Docker context excludes secrets and includes current catalog, TS config and release artifacts', async () => {

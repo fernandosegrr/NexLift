@@ -43,6 +43,9 @@ FROM base AS runtime
 WORKDIR /app/server
 ENV NODE_ENV=production PORT=3001
 COPY --from=production-deps --chown=node:node /app/server/node_modules ./node_modules
+# Keep the platform-specific Sharp packages installed by the locked Linux builder.
+COPY --from=builder --chown=node:node /app/server/node_modules/sharp/node_modules/@img/ ./node_modules/sharp/node_modules/@img/
+RUN node --input-type=module -e "import sharp from 'sharp'; await sharp({create:{width:1,height:1,channels:3,background:'#fff'}}).jpeg().toBuffer()"
 COPY --from=builder --chown=node:node /app/server/src/ ./src/
 COPY --from=builder --chown=node:node /app/server/build/ ./build/
 COPY --from=builder --chown=node:node /app/client/dist/ /app/client/dist/

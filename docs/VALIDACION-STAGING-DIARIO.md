@@ -1,6 +1,6 @@
 # Validación de staging de NexLift
 
-**1 de diciembre de 2026 · Candidata aprobada en el ensayo local. Validación de EasyPanel y Docker Linux pendiente.**
+**1 de diciembre de 2026 · Candidata aprobada en el ensayo local. Build Linux de b868cac confirmado. Arranque en EasyPanel pendiente.**
 
 ## Enlace HTTPS y configuración
 
@@ -27,7 +27,7 @@ Queda pendiente revisar la configuración efectiva o una exportación redactada 
 | `npm run lint:release` | 14 archivos, sin errores ni advertencias. |
 | `node server/test/diary-browser.mjs phase3-photo` | Aprobado en Edge con fotos y resultados simulados. |
 | `node server/test/diary-browser.mjs phase3-training` | Aprobado en Edge para Diario, serie con temporizador y modo opaco. |
-| `npm run test:release:docker` con `NEXLIFT_DOCKER_REHEARSAL` | Bloqueado en `docker info` porque el equipo carece de un motor Docker y WSL está ausente. La política de ejecución bloqueó el arranque de la VM Linux portátil. El build y el ensayo Linux quedan pendientes. |
+| `npm run test:release:docker` con `NEXLIFT_DOCKER_REHEARSAL` | Bloqueado en `docker info` porque el equipo carece de un motor Docker y WSL está ausente. La política de ejecución bloqueó el arranque de la VM Linux portátil. El ensayo Docker local queda pendiente. El build Linux de b868cac sí terminó en EasyPanel posteriormente. |
 
 El arnés conserva las comidas, el registro de fuerza y su serie, la sesión de cardio y su tramo, el peso y las preferencias. Verifica Diario y Entrenamiento a través del proxy local, mantiene la meta al corregir duración y restaura un respaldo v8 con receta, comida guardada, datos de actividad y preferencias en una segunda cuenta sintética. También comprueba la recuperación de un dump completo en otra base vacía. **Cero llamadas a modelos reales y cero escrituras en producción.**
 
@@ -55,3 +55,37 @@ El recorrido con mocks queda verificado en Edge local. Para compartirlo en iPhon
 ## Pendientes para producción
 
 Conciliar el esquema e historial de Prisma de la base real, aprobar el camino de migración persistente y completar la validación en iPhone. El acceso efectivo de la clave y proyecto a GPT‑6 Luna y la precisión en ingredientes y porciones siguen sin verificar.
+
+## Seguimiento del despliegue en EasyPanel
+
+El log del commit `b868cac` confirma que EasyPanel construyó la imagen Linux. El
+proceso HTTP del 1 de diciembre registró tres `startup_failed` con el código
+genérico `STARTUP_DEPENDENCY_FAILED`. En PostgreSQL desechable se reprodujo ese
+mismo código al arrancar con una migración de Diario pendiente. La corrección
+local registra `MIGRATIONS_PENDING` en el arranque y en el preflight. El log
+original por sí solo no identifica la causa exacta de los tres intentos.
+
+La imagen también conservaba la poda de todas las dependencias opcionales.
+La corrección local copia los paquetes nativos de Sharp desde el builder Linux
+y comprueba la generación de un JPEG antes de dar por terminada la imagen.
+
+Para confirmar el historial, ejecutar esta consulta de solo lectura desde
+EasyPanel contra la base que usa el servicio. Devuelve únicamente los nombres
+de dos migraciones y si constan aplicadas.
+
+```sql
+BEGIN READ ONLY;
+WITH required(migration_name) AS (
+  VALUES ('202611300001_diary'), ('202611300002_diary_activity_quick')
+)
+SELECT r.migration_name, EXISTS (
+  SELECT 1 FROM public._prisma_migrations AS p
+  WHERE p.migration_name = r.migration_name
+    AND p.finished_at IS NOT NULL AND p.rolled_back_at IS NULL
+) AS applied
+FROM required AS r;
+COMMIT;
+```
+
+Si falta alguna, completar el respaldo y aprobar el procedimiento de migración
+persistente antes de volver a desplegar. La consulta no cambia el historial.
