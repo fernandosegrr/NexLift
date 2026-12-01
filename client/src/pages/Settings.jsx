@@ -648,11 +648,18 @@ export default function Settings() {
                     <h1 className="screen-title">Configuración</h1>
                     <p>Cuenta, privacidad y apariencia</p>
                 </div>
-                <Link to="/profile" aria-label="Ver perfil" className="screen-action"><User size={21} aria-hidden /></Link>
+                <Link to="/profile" aria-label="Ver perfil" className="screen-action liquid-surface" data-liquid-lens="pill"><User size={21} aria-hidden /></Link>
             </div>
 
             {/* Tabs */}
-            <div className="app-control-tabs" role="tablist" aria-label="Secciones de configuración">
+            <div
+                className="app-control-tabs liquid-surface"
+                data-liquid-lens="bar"
+                role="tablist"
+                aria-label="Secciones de configuración"
+                style={{ '--tab-count': tabs.length, '--tab-active': Math.max(0, tabs.findIndex(t => t.id === activeSection)) }}
+            >
+                <span className="app-control-tabs-indicator" aria-hidden="true" />
                 {tabs.map(tab => (
                     <button
                         key={tab.id}

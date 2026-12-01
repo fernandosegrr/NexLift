@@ -63,10 +63,10 @@ export default function Layout() {
                         <img src="/logo.png" alt="" width="34" height="34" />
                         <span>NexLift</span>
                     </Link>
-                    <Link to="/profile" aria-label="Mi perfil" className="app-profile">
-                        {user?.avatarUrl
+                    <Link to="/profile" aria-label="Mi perfil" className="app-profile liquid-surface" data-liquid-lens="pill">
+                        <span>{user?.avatarUrl
                             ? <img src={user.avatarUrl} alt="" />
-                            : [user?.firstName, user?.lastName].map(name => name?.trim().charAt(0)).filter(Boolean).join('').toUpperCase() || 'N'}
+                            : [user?.firstName, user?.lastName].map(name => name?.trim().charAt(0)).filter(Boolean).join('').toUpperCase() || 'N'}</span>
                     </Link>
                 </div>
             </header>
@@ -77,7 +77,7 @@ export default function Layout() {
                     <Outlet />
                 </div>
             </main>
-            <nav className="app-nav liquid-surface liquid-surface--refract" aria-label="Navegación principal" style={{ '--nav-destination': activeDestination }}>
+            <nav className="app-nav liquid-surface" data-liquid-lens="bar" aria-label="Navegación principal" style={{ '--nav-destination': activeDestination }}>
                 <Link to="/" className="app-wordmark app-nav-brand" aria-label="NexLift, inicio">
                     <img src="/logo.png" alt="" width="34" height="34" /><span>NexLift</span>
                 </Link>

@@ -18,7 +18,8 @@ export default function RirDialog({ index, onClose, onAnswer }: Props): ReactEle
                         onClick={() => onClose()}
                     >
                         <div
-                            className="bg-[var(--bg-card)] w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 border border-[var(--border)] shadow-2xl animate-slide-up"
+                            className="workout-sheet liquid-surface w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 animate-slide-up"
+                            data-liquid-lens="sheet"
                             onClick={e => e.stopPropagation()}
                             role="dialog"
                             aria-modal="true"

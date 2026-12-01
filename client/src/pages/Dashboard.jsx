@@ -273,16 +273,16 @@ export default function Dashboard() {
                     {nextDay && !isRestToday ? (
                         <div className="home-workout-footer">
                             <p>{nextDay.exercises?.length || 0} ejercicios{nextDay.splitLabel ? ` · ${nextDay.splitLabel}` : ''}</p>
-                            <Link to={`/workout/${nextDay.id}`} onPointerEnter={prefetchWorkoutChunk} onFocus={prefetchWorkoutChunk}>
-                                <Play size={15} fill="currentColor" aria-hidden /> {isTodayLogged ? 'Ver sesión' : 'Entrenar'}
+                            <Link to={`/workout/${nextDay.id}`} className="liquid-surface liquid-cta-primary" data-liquid-lens="pill" onPointerEnter={prefetchWorkoutChunk} onFocus={prefetchWorkoutChunk}>
+                                <Play size={15} fill="currentColor" aria-hidden /> <span>{isTodayLogged ? 'Ver sesión' : 'Entrenar'}</span>
                             </Link>
                         </div>
                     ) : nextDay ? (
                         <div className="home-workout-footer">
                             {isTodayLogged ? <p><CheckCircle2 size={17} aria-hidden /> Descanso registrado</p> : (
-                                <button type="button" onClick={handleLogRest} disabled={loggingRest}>
+                                <button type="button" className="liquid-surface liquid-cta-primary" data-liquid-lens="pill" onClick={handleLogRest} disabled={loggingRest}>
                                     {loggingRest ? <Loader2 size={16} className="animate-spin" /> : <Coffee size={16} aria-hidden />}
-                                    {loggingRest ? 'Registrando…' : 'Confirmar descanso'}
+                                    <span>{loggingRest ? 'Registrando…' : 'Confirmar descanso'}</span>
                                 </button>
                             )}
                         </div>
@@ -291,7 +291,7 @@ export default function Dashboard() {
                     ) : (
                         <div className="home-workout-footer">
                             <p>Hoy no hay una sesión asignada.</p>
-                            <Link to={activeRoutine.source === 'ai' ? '/routines' : `/routines/${activeRoutine.id}/edit`}>Ver rutina <ArrowRight size={15} aria-hidden /></Link>
+                            <Link to={activeRoutine.source === 'ai' ? '/routines' : `/routines/${activeRoutine.id}/edit`} className="liquid-surface liquid-cta-primary" data-liquid-lens="pill"><span>Ver rutina</span> <ArrowRight size={15} aria-hidden /></Link>
                         </div>
                     )}
                 </section>

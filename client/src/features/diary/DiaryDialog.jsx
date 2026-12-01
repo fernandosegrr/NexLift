@@ -35,7 +35,7 @@ export function DiarySheet({ title, subtitle, busy, onClose, children, variant }
     }, []);
     return (
         <Portal>
-            <dialog ref={dialog} className="diary-sheet liquid-surface" data-variant={variant} aria-labelledby="diary-sheet-title"
+            <dialog ref={dialog} className="diary-sheet liquid-surface" data-liquid-lens="sheet" data-variant={variant} aria-labelledby="diary-sheet-title"
                 onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
                 onClick={event => {
                     if (event.target !== event.currentTarget || busy) return;

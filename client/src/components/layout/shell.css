@@ -13,13 +13,21 @@
 
 .app-shell {
   --screen-gutter: max(18px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100dvh;
   overflow: hidden;
-  background: var(--bg-dark);
+  background-color: var(--bg-dark);
+  background-image:
+    radial-gradient(66% 36% at 16% -4%, rgb(164 146 218 / 12%), transparent 68%),
+    radial-gradient(52% 32% at 88% 92%, rgb(118 134 182 / 9%), transparent 70%);
   color: var(--text-primary);
   color-scheme: dark;
+}
+
+html[data-opaque-surfaces="true"] .app-shell {
+  background-image: none;
 }
 
 .app-main {
@@ -73,19 +81,23 @@
 }
 
 .app-profile {
+  position: relative;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 1px solid var(--border);
   border-radius: 50%;
-  color: var(--primary);
-  background: var(--bg-card);
+  color: #ece4ff;
   font-size: 13px;
   font-weight: 740;
   letter-spacing: -.01em;
   overflow: hidden;
   transition: transform 140ms ease-out, border-color 140ms ease-out;
+}
+
+.app-profile > * {
+  position: relative;
+  z-index: 1;
 }
 
 .app-profile img {
@@ -119,16 +131,17 @@
 }
 
 /* ============================================================
-   LIQUID GLASS MATERIAL SYSTEM (Apple HIG Materials / iOS PWA)
-   - Base segura: grafito opaco legible (navegadores sin backdrop-filter
-     o modo "Reducir transparencia").
-   - Capa Safari/iOS WebKit + Firefox: vidrio multicapa con
+   LIQUID GLASS MATERIAL SYSTEM (Apple HIG Materials / iOS 26 PWA)
+   Inspirado en archisvaze/liquid-glass (Ley de Snell + mapa especular
+   a 60°), deepika-builds/liquid-glass (dispersión cromática RGB en
+   bisel y fallback limpio) y rdev/liquid-glass-react (doble bisel
+   especular direccional por máscara).
+   - Modo opaco / sin backdrop-filter: grafito sólido de alto contraste.
+   - Safari/iOS WebKit y Firefox: vidrio cristalino multicapa con
      -webkit-backdrop-filter blur + saturate + brightness, reflejo
-     especular direccional por máscara en borde superior y laterales,
-     y profundidad moderada.
-   - Capa Chromium (data-glass-refraction="edge"): añade refracción
-     sutil en los bordes mediante filtro SVG feDisplacementMap,
-     dejando el centro libre de distorsión.
+     especular diagonal en 138°/318° y halo Fresnel interior.
+   - Chromium (data-glass-refraction="edge"): motor óptico SVG en
+     liquidGlassEngine.js con refracción real en el bisel redondeado.
    ============================================================ */
 .liquid-surface {
   --glass-bg: #18171e;
@@ -136,7 +149,7 @@
   --glass-selected-bg: #322a40;
   --glass-selected-border: #685686;
   --glass-filter: none;
-  --glass-rim: linear-gradient(160deg, rgb(255 255 255 / 20%) 0%, rgb(255 255 255 / 8%) 50%, rgb(255 255 255 / 12%) 100%);
+  --glass-rim: linear-gradient(138deg, rgb(255 255 255 / 20%) 0%, rgb(255 255 255 / 8%) 50%, rgb(255 255 255 / 12%) 100%);
   --glass-sheen: none;
   --glass-border-color: #363242;
   --glass-shadow: 0 10px 28px rgb(0 0 0 / 52%), 0 2px 6px rgb(0 0 0 / 34%);
@@ -159,8 +172,8 @@
 }
 
 .liquid-surface::before {
-  z-index: 2;
-  padding: 1px;
+  z-index: 3;
+  padding: 1.35px;
   background: var(--glass-rim);
   opacity: 0;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -173,44 +186,48 @@
   z-index: 0;
   background: var(--glass-sheen);
   opacity: 0;
+  transition: opacity 180ms ease-out;
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html:not([data-opaque-surfaces="true"]) .liquid-surface {
-    --glass-bg: rgb(22 20 30 / var(--glass-opacity, .32));
+    --glass-bg: rgb(16 15 24 / var(--glass-opacity, .18));
     --glass-gradient: linear-gradient(
-      180deg,
-      rgb(255 255 255 / var(--glass-top-tint, .11)) 0%,
-      rgb(198 184 226 / var(--glass-mid-tint, .04)) 46%,
-      rgb(12 11 18 / var(--glass-bottom-tint, .16)) 100%
+      148deg,
+      rgb(255 255 255 / var(--glass-top-tint, .08)) 0%,
+      rgb(212 198 242 / var(--glass-mid-tint, .025)) 42%,
+      rgb(8 8 14 / var(--glass-bottom-tint, .09)) 100%
     );
     --glass-selected-bg: linear-gradient(
-      180deg,
-      rgb(212 194 246 / 30%) 0%,
-      rgb(154 128 206 / 17%) 100%
+      165deg,
+      rgb(228 214 255 / 26%) 0%,
+      rgb(162 134 218 / 15%) 55%,
+      rgb(122 96 178 / 18%) 100%
     );
-    --glass-selected-border: rgb(230 216 255 / 34%);
-    --glass-filter: blur(var(--glass-blur, 22px)) saturate(var(--glass-saturate, 195%)) brightness(var(--glass-brightness, 1.14));
-    --glass-border-color: rgb(255 255 255 / 12%);
+    --glass-selected-border: rgb(242 232 255 / 44%);
+    --glass-filter: blur(var(--glass-blur, 12px)) saturate(var(--glass-saturate, 220%)) brightness(var(--glass-brightness, 1.15)) contrast(1.04);
+    --glass-border-color: rgb(255 255 255 / 14%);
     --glass-rim: linear-gradient(
-      158deg,
-      rgb(255 255 255 / 62%) 0%,
-      rgb(225 212 252 / 26%) 22%,
-      rgb(255 255 255 / 6%) 50%,
-      rgb(208 192 242 / 20%) 82%,
-      rgb(255 255 255 / 32%) 100%
+      138deg,
+      rgb(255 255 255 / 84%) 0%,
+      rgb(232 220 255 / 40%) 16%,
+      rgb(255 255 255 / 5%) 44%,
+      rgb(255 255 255 / 6%) 62%,
+      rgb(214 198 248 / 32%) 84%,
+      rgb(255 255 255 / 60%) 100%
     );
     --glass-sheen: radial-gradient(
-      130% 72% at 50% -12%,
-      rgb(255 255 255 / var(--glass-sheen-alpha, .15)) 0%,
-      rgb(214 198 245 / 4%) 46%,
+      140px circle at var(--gx, 24%) var(--gy, 8%),
+      rgb(255 255 255 / var(--glass-sheen-alpha, .14)) 0%,
+      rgb(220 206 250 / 4%) 48%,
       transparent 74%
     );
     --glass-shadow:
-      0 14px 36px rgb(0 0 0 / 52%),
-      0 3px 10px rgb(0 0 0 / 34%),
-      inset 0 1px 0.5px rgb(255 255 255 / 28%),
-      inset 0 -1px 0 rgb(255 255 255 / 8%);
+      0 14px 36px rgb(0 0 0 / 48%),
+      0 2px 8px rgb(0 0 0 / 32%),
+      inset 0 1px 0.75px rgb(255 255 255 / 54%),
+      inset 0 -1px 1px rgb(255 255 255 / 18%),
+      inset 0 0 20px -7px rgb(232 222 255 / 32%);
   }
 
   html:not([data-opaque-surfaces="true"]) .liquid-surface::before,
@@ -218,9 +235,8 @@
     opacity: 1;
   }
 
-  /* Refracción líquida sutil en Chromium: encadenada DESPUÉS del blur para no anularlo */
-  html[data-glass-refraction="edge"]:not([data-opaque-surfaces="true"]) .liquid-surface--refract {
-    backdrop-filter: var(--glass-filter) url(#nexlift-liquid-refract);
+  html:not([data-opaque-surfaces="true"]) .liquid-surface[data-glass-lit="true"]::after {
+    --glass-sheen-alpha: .32;
   }
 
   @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
@@ -232,8 +248,8 @@
       --glass-filter: none;
       --glass-border-color: #363242;
       --glass-shadow: 0 10px 28px rgb(0 0 0 / 52%);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
     }
 
     html:not([data-opaque-surfaces="true"]) .liquid-surface::before,
@@ -243,16 +259,53 @@
   }
 }
 
+/* Botón primario Liquid Glass violeta translúcido luminoso (Entrenar / CTA) */
+.liquid-cta-primary {
+  --glass-opacity: .38;
+  --glass-blur: 14px;
+  --glass-saturate: 210%;
+  --glass-brightness: 1.18;
+  --glass-top-tint: .22;
+  --glass-sheen-alpha: .26;
+  position: relative;
+  overflow: hidden;
+}
+
+html:not([data-opaque-surfaces="true"]) .liquid-cta-primary {
+  --glass-bg: rgb(164 142 214 / 42%);
+  --glass-border-color: rgb(236 226 255 / 46%);
+  --glass-shadow:
+    0 12px 30px rgb(138 112 198 / 28%),
+    0 2px 8px rgb(0 0 0 / 40%),
+    inset 0 1px 1px rgb(255 255 255 / 68%),
+    inset 0 -1px 1px rgb(255 255 255 / 22%),
+    inset 0 0 22px -6px rgb(235 224 255 / 45%);
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgb(16 10 28 / 55%);
+}
+
+html[data-opaque-surfaces="true"] .liquid-cta-primary {
+  --glass-bg: var(--primary);
+  --glass-border-color: #dcd0f2;
+  color: var(--on-primary);
+}
+
+.liquid-cta-primary > * {
+  position: relative;
+  z-index: 1;
+}
+
 /* ============================================================
    BARRA INFERIOR FLOTANTE (CÁPSULA LIQUID GLASS + LENTE ACTIVA)
    ============================================================ */
 .app-nav {
-  --glass-opacity: .26;
-  --glass-blur: 14px;
-  --glass-saturate: 210%;
-  --glass-brightness: 1.22;
-  --glass-top-tint: .14;
-  --glass-sheen-alpha: .19;
+  --glass-opacity: .16;
+  --glass-blur: 12px;
+  --glass-saturate: 225%;
+  --glass-brightness: 1.18;
+  --glass-top-tint: .07;
+  --glass-bottom-tint: .08;
+  --glass-sheen-alpha: .12;
   --nav-padding: 5px;
   position: fixed;
   z-index: 45;
@@ -313,9 +366,10 @@
   background: var(--glass-selected-bg);
   border: 1px solid var(--glass-selected-border);
   box-shadow:
-    inset 0 1px 0.5px rgb(255 255 255 / 38%),
-    inset 0 -1px 3px rgb(24 14 40 / 38%),
-    0 4px 12px rgb(0 0 0 / 28%);
+    inset 0 1px 1px rgb(255 255 255 / 62%),
+    inset 0 -1px 2px rgb(34 20 56 / 42%),
+    inset 0 0 14px -3px rgb(224 210 255 / 38%),
+    0 6px 16px rgb(0 0 0 / 32%);
 }
 
 html[data-opaque-surfaces="true"] .app-nav-indicator {
@@ -387,16 +441,21 @@ html[data-opaque-surfaces="true"] .app-nav-indicator {
 }
 
 .screen-action {
+  position: relative;
   display: grid;
   place-items: center;
   flex: 0 0 44px;
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  color: var(--primary);
+  color: #ece4ff;
+  overflow: hidden;
   transition: transform 140ms ease-out, background-color 140ms ease-out;
+}
+
+.screen-action > * {
+  position: relative;
+  z-index: 1;
 }
 
 .screen-action:active {
@@ -404,34 +463,74 @@ html[data-opaque-surfaces="true"] .app-nav-indicator {
 }
 
 .app-control-tabs {
+  --tab-count: 5;
+  --tab-active: 0;
+  --tab-pad: 4px;
+  --glass-opacity: .20;
+  --glass-blur: 14px;
+  --glass-saturate: 215%;
+  --glass-brightness: 1.15;
+  position: relative;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 4px;
-  padding: 4px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 18px;
+  gap: 0;
+  padding: var(--tab-pad);
+  border-radius: 24px;
+  overflow: hidden;
+}
+
+.app-control-tabs-indicator {
+  position: absolute;
+  z-index: 0;
+  top: var(--tab-pad);
+  bottom: var(--tab-pad);
+  left: var(--tab-pad);
+  width: calc((100% - 2 * var(--tab-pad)) / var(--tab-count));
+  transform: translate3d(calc(100% * var(--tab-active)), 0, 0);
+  border-radius: 19px;
+  pointer-events: none;
+  background: var(--glass-selected-bg);
+  border: 1px solid var(--glass-selected-border);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 56%),
+    inset 0 -1px 2px rgb(28 16 48 / 38%),
+    inset 0 0 14px -4px rgb(224 210 255 / 34%),
+    0 4px 12px rgb(0 0 0 / 26%);
+  transition: transform 280ms cubic-bezier(.22, 1.06, .36, 1);
+}
+
+html[data-opaque-surfaces="true"] .app-control-tabs-indicator {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%);
 }
 
 .app-control-tabs button {
+  position: relative;
+  z-index: 1;
   min-height: 48px;
   display: grid;
   justify-items: center;
   align-content: center;
   gap: 3px;
-  border-radius: 14px;
+  border-radius: 19px;
   padding-inline: 2px;
-  color: var(--text-secondary);
+  color: rgb(228 226 238 / 76%);
   font-size: .68rem;
   font-weight: 640;
-  transition: background-color 150ms ease-out, color 150ms ease-out;
+  transition: color 150ms ease-out, transform 130ms ease-out;
+}
+
+.app-control-tabs button:active {
+  transform: scale(.94);
 }
 
 .app-control-tabs button[aria-selected="true"] {
-  background: var(--selected-surface);
-  box-shadow: inset 0 0 0 1px var(--selected-border);
-  color: var(--selected-text);
+  color: #ffffff;
+  font-weight: 720;
+}
+
+.app-control-tabs button[aria-selected="true"] svg {
+  color: #e4d6ff;
 }
 
 @media (max-width: 1023px) {
@@ -553,14 +652,10 @@ html[data-opaque-surfaces="true"] .app-nav-indicator {
   gap: 8px;
   min-height: 50px;
   padding: 0 22px;
-  background: var(--primary);
-  border: 1px solid rgb(255 255 255 / 32%);
-  color: var(--on-primary);
   border-radius: 999px;
   font-size: .96rem;
   font-weight: 760;
   letter-spacing: -.01em;
-  box-shadow: 0 6px 20px rgb(192 177 223 / 18%);
   transition: transform 140ms ease-out, filter 140ms ease-out;
 }
 
@@ -658,11 +753,66 @@ html[data-opaque-surfaces="true"] .app-nav-indicator {
 /* ============================================================
    ENTRENAMIENTO Y TEMPORIZADOR LIQUID GLASS
    ============================================================ */
+.workout-topbar {
+  --glass-opacity: .18;
+  --glass-blur: 14px;
+  --glass-saturate: 220%;
+  --glass-brightness: 1.16;
+  position: sticky;
+  top: max(6px, env(safe-area-inset-top, 0px));
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 7px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.workout-topbar > * {
+  position: relative;
+  z-index: 1;
+}
+
+.workout-topbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  color: var(--text-primary);
+  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgb(255 255 255 / 12%);
+  transition: transform 130ms ease-out, background-color 130ms ease-out;
+}
+
+.workout-topbar-btn:active {
+  transform: scale(.92);
+  background: rgb(255 255 255 / 14%);
+}
+
+.workout-pill-btn {
+  --glass-opacity: .20;
+  --glass-blur: 12px;
+  --glass-saturate: 215%;
+  --glass-brightness: 1.15;
+  position: relative;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.workout-pill-btn > * {
+  position: relative;
+  z-index: 1;
+}
+
 .workout-title-panel {
   text-align: center;
-  padding: 8px 4px 12px;
+  padding: 6px 4px 14px;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid rgb(255 255 255 / 9%);
 }
 
 .workout-title {
@@ -691,17 +841,76 @@ html[data-opaque-surfaces="true"] .app-nav-indicator {
 }
 
 .workout-screen .workout-set {
-  border-radius: 20px;
+  border-radius: 22px;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 4.5%) 0%, rgb(255 255 255 / 1%) 34%, transparent 100%),
+    rgb(18 18 24 / 92%);
+  border-color: rgb(255 255 255 / 11%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 16%),
+    0 8px 24px rgb(0 0 0 / 34%);
+}
+
+.workout-screen .workout-set--completed {
+  background:
+    linear-gradient(155deg, rgb(52 211 153 / 15%) 0%, rgb(22 36 32 / 86%) 60%, rgb(14 22 20 / 94%) 100%);
+  border-color: rgb(52 211 153 / 44%);
+  box-shadow:
+    inset 0 1px 0.5px rgb(167 243 208 / 38%),
+    inset 0 0 18px -6px rgb(52 211 153 / 24%),
+    0 8px 24px rgb(0 0 0 / 36%);
+}
+
+html[data-opaque-surfaces="true"] .workout-screen .workout-set {
+  background: var(--bg-card);
+  box-shadow: none;
+}
+
+html[data-opaque-surfaces="true"] .workout-screen .workout-set--completed {
+  background: #10241d;
+  box-shadow: none;
 }
 
 .workout-screen .workout-set input {
-  background: #08080b;
+  background: rgb(7 7 11 / 82%);
+  border: 1px solid rgb(255 255 255 / 8%);
   font-size: 1.3rem;
   padding-right: 24px;
 }
 
 .workout-screen .workout-set input::placeholder {
   color: var(--text-tertiary);
+}
+
+.workout-rir-rail {
+  background: rgb(9 9 14 / 72%);
+  border: 1px solid rgb(255 255 255 / 8%);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 36%);
+}
+
+.workout-rir-btn--active {
+  background: linear-gradient(165deg, rgb(224 208 255 / 92%) 0%, rgb(176 154 224 / 92%) 100%);
+  color: #140f1e;
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 72%),
+    0 3px 10px rgb(162 138 214 / 30%);
+}
+
+.workout-check-btn {
+  border-radius: 16px;
+  background: linear-gradient(165deg, rgb(255 255 255 / 9%) 0%, rgb(18 18 26 / 84%) 100%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  box-shadow: inset 0 1px 0.5px rgb(255 255 255 / 26%);
+}
+
+.workout-check-btn--done {
+  border-radius: 16px;
+  background: linear-gradient(155deg, rgb(92 232 178 / 92%) 0%, rgb(36 184 132 / 94%) 100%);
+  border: 1px solid rgb(188 255 228 / 65%);
+  color: #062218;
+  box-shadow:
+    inset 0 1px 0.75px rgb(255 255 255 / 68%),
+    0 8px 20px rgb(52 211 153 / 36%);
 }
 
 .workout-timer {
@@ -716,28 +925,45 @@ html[data-opaque-surfaces="true"] .app-nav-indicator {
 }
 
 .workout-timer-pill {
-  --glass-opacity: .34;
-  --glass-blur: 22px;
-  --glass-saturate: 200%;
-  --glass-brightness: 1.16;
+  --glass-opacity: .18;
+  --glass-blur: 13px;
+  --glass-saturate: 225%;
+  --glass-brightness: 1.20;
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 6px 8px 6px 16px;
-  min-height: 48px;
+  min-height: 50px;
   border-radius: 999px;
   overflow: hidden;
 }
 
 .workout-timer-pill--done {
-  --glass-bg: #133629;
-  --glass-opacity: .44;
-  --glass-border-color: rgb(52 211 153 / 45%);
+  --glass-bg: rgb(22 76 56 / 34%);
+  --glass-border-color: rgb(110 231 183 / 52%);
   color: #ecfdf5;
 }
 
+html[data-opaque-surfaces="true"] .workout-timer-pill--done {
+  --glass-bg: #133629;
+}
+
 .workout-timer-pill > * {
+  position: relative;
+  z-index: 1;
+}
+
+.workout-sheet {
+  --glass-opacity: .30;
+  --glass-blur: 16px;
+  --glass-saturate: 210%;
+  --glass-brightness: 1.12;
+  position: relative;
+  overflow: hidden;
+}
+
+.workout-sheet > * {
   position: relative;
   z-index: 1;
 }
@@ -770,17 +996,22 @@ body:has(.app-shell[data-keyboard="open"]) .workout-timer {
 }
 
 .progress-links a {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 13px;
+  padding: 0 14px;
   min-height: 44px;
   border-radius: 999px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
+  overflow: hidden;
   font-weight: 680;
   font-size: .8rem;
   color: var(--text-primary);
+}
+
+.progress-links a > * {
+  position: relative;
+  z-index: 1;
 }
 
 .progress-volume {

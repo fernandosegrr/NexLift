@@ -66,9 +66,9 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
     const showSuggestion = !isLocked && !set.completed && !!setSuggestion;
 
     return (
-        <div className={`workout-set group relative rounded-2xl p-3 transition-all duration-300 ${set.completed
-            ? 'bg-[var(--success)]/10 ring-1 ring-[var(--success)]/50'
-            : 'bg-[var(--bg-card)] border border-[var(--border)]'
+        <div className={`workout-set group relative rounded-2xl p-3 border transition-all duration-300 ${set.completed
+            ? 'workout-set--completed'
+            : ''
             }`}>
             <div className="grid grid-cols-10 gap-3 items-center">
                 {/* Número de serie horizontal — más legible en móvil que el label vertical */}
@@ -196,7 +196,7 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
                     <div className={`flex items-center rounded-xl p-1 min-h-[44px] ${
                         !isLocked && !set.completed && set.rir == null && set.weight && set.reps
                             ? 'bg-[var(--warning)]/10 ring-1 ring-[var(--warning)]/40'
-                            : 'bg-[var(--bg-dark)]/50'
+                            : 'workout-rir-rail'
                     }`}>
                         <span className="text-[10px] text-[var(--text-secondary)] w-8 text-center font-bold shrink-0">RIR</span>
                         <div className="flex flex-1 justify-end gap-1 h-full min-h-[44px]">
@@ -209,8 +209,8 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
                                     aria-label={`RIR ${rir}`}
                                     aria-pressed={set.rir === rir}
                                     className={`flex-1 min-h-[40px] min-w-[44px] rounded-lg flex items-center justify-center text-xs font-bold transition-all ${set.rir === rir
-                                        ? 'bg-[var(--primary)] text-[var(--on-primary)] shadow-sm'
-                                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-card)]'
+                                        ? 'workout-rir-btn--active'
+                                        : 'text-[var(--text-secondary)] hover:bg-white/6'
                                         }`}
                                 >
                                     {label}
@@ -227,9 +227,9 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
                         disabled={isLocked}
                         aria-label={set.completed ? `Serie ${index + 1} completada` : `Marcar serie ${index + 1} completada`}
                         aria-pressed={set.completed}
-                        className={`w-12 h-12 min-w-[48px] min-h-[48px] rounded-xl flex items-center justify-center transition-all duration-200 active:scale-90 ${set.completed
-                            ? 'bg-[var(--success)] text-white shadow-lg shadow-[var(--success)]/30 scale-105'
-                            : 'bg-[var(--bg-dark)] border-2 border-[var(--border)] text-[var(--text-tertiary)] hover:border-[var(--primary)] hover:text-[var(--primary)]'
+                        className={`w-12 h-12 min-w-[48px] min-h-[48px] flex items-center justify-center transition-all duration-200 active:scale-90 ${set.completed
+                            ? 'workout-check-btn--done scale-105'
+                            : 'workout-check-btn text-[var(--text-secondary)] hover:border-[var(--primary)] hover:text-[var(--primary)]'
                             }`}
                     >
                         <Check size={24} strokeWidth={set.completed ? 3 : 2} />

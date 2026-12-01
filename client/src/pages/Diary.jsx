@@ -179,10 +179,10 @@ export default function Diary() {
         <div className="diary-screen">
             <div className="screen-heading diary-heading">
                 <div><h1 className="screen-title">Diario</h1></div>
-                <button type="button" className="diary-icon diary-settings" aria-label="Personalizar diario" disabled={!data || busy} onClick={() => setPanel({ type: 'preferences' })}><SlidersHorizontal size={21} aria-hidden /></button>
+                <button type="button" className="diary-icon diary-settings liquid-surface" data-liquid-lens="pill" aria-label="Personalizar diario" disabled={!data || busy} onClick={() => setPanel({ type: 'preferences' })}><SlidersHorizontal size={21} aria-hidden /></button>
             </div>
             <header ref={header} className="diary-calendar" data-compact={compact && data ? 'true' : 'false'}>
-                {compact && data && <div className="diary-calendar-glass liquid-surface liquid-surface--refract" aria-hidden="true" />}
+                {compact && data && <div className="diary-calendar-glass liquid-surface" data-liquid-lens="header" aria-hidden="true" />}
                 <div className="diary-calendar-controls">
                     <button type="button" className="diary-date-button" disabled={busy} onClick={() => setPanel({ type: 'date' })}><CalendarDays size={16} aria-hidden /> {topDate}</button>
                     <span className="diary-week-label">{compact && data ? shortDate(date) : `${shortDate(week[0])} – ${shortDate(week[6])}`}</span>
@@ -271,7 +271,7 @@ export default function Diary() {
                         {!day.closed && <button type="button" className="diary-back" disabled={busy || day.supplements.length >= 30} onClick={() => setPanel({ type: 'supplements' })}><Plus size={18} aria-hidden /> Agregar suplemento</button>}
                     </TrackingCard>}
                 </div>
-                {!day.closed && <button type="button" className="diary-register liquid-surface liquid-surface--refract" onClick={() => add('breakfast')} disabled={busy}><Plus size={20} strokeWidth={2.4} aria-hidden /> <span>Registrar</span></button>}
+                {!day.closed && <button type="button" className="diary-register liquid-surface" data-liquid-lens="pill" onClick={() => add('breakfast')} disabled={busy}><Plus size={20} strokeWidth={2.4} aria-hidden /> <span>Registrar</span></button>}
             </>}
 
             {panel?.type === 'date' && <DateSheet date={date} today={today} onClose={close} onSelect={select} />}

@@ -30,6 +30,9 @@ export function applyOpaqueSurfaces(enabled = opaqueSurfacesEnabled()) {
     const root = document.documentElement;
     root.dataset.opaqueSurfaces = String(enabled);
     root.dataset.glassRefraction = detectGlassRefractionMode(enabled);
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('nexlift-appearance-change', { detail: { opaque: enabled } }));
+    }
 }
 
 export function saveOpaqueSurfaces(enabled) {

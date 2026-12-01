@@ -106,7 +106,8 @@ export default function Routines() {
                 <Link
                     to="/import"
                     aria-label="Crear o importar rutina"
-                    className="screen-action"
+                    className="screen-action liquid-surface"
+                    data-liquid-lens="pill"
                 >
                     <Plus size={24} strokeWidth={2.5} />
                 </Link>
@@ -346,14 +347,15 @@ function RoutineCard({
                         type="button"
                         onClick={handleTrainToday}
                         disabled={startingToday}
-                        className="w-full flex items-center justify-center gap-2 py-3 bg-[var(--primary)] text-[var(--on-primary)] text-sm font-bold rounded-xl active:scale-[0.98] transition-transform disabled:opacity-60"
+                        data-liquid-lens="pill"
+                        className="liquid-surface liquid-cta-primary w-full flex items-center justify-center gap-2 py-3 text-sm font-bold rounded-full active:scale-[0.98] transition-transform disabled:opacity-60"
                     >
                         {startingToday
                             ? <Loader2 size={16} className="animate-spin" />
                             : <Play size={14} fill="currentColor" />}
-                        {!isAi && !todayDay
+                        <span>{!isAi && !todayDay
                             ? 'Sin día asignado hoy'
-                            : todayDay?.isRestDay && !isAi ? 'Hoy es descanso' : 'Entrenar hoy'}
+                            : todayDay?.isRestDay && !isAi ? 'Hoy es descanso' : 'Entrenar hoy'}</span>
                     </button>
                 </div>
             )}

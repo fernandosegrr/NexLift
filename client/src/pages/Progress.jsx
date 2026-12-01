@@ -713,31 +713,44 @@ export default function Progress() {
                     {<Link to="/coach" className="inline-flex items-center min-h-[44px] text-[var(--primary)] font-semibold">NexLift Coach →</Link>}
                 </div>
                 <div className="progress-links">
-                    <Link to="/body" aria-label="Seguimiento corporal"><Scale size={17} aria-hidden /> Cuerpo</Link>
-                    <Link to="/export" aria-label="Exportar reporte PDF"><FileText size={17} aria-hidden /> PDF</Link>
+                    <Link to="/body" className="liquid-surface" data-liquid-lens="pill" aria-label="Seguimiento corporal"><Scale size={17} aria-hidden /> <span>Cuerpo</span></Link>
+                    <Link to="/export" className="liquid-surface" data-liquid-lens="pill" aria-label="Exportar reporte PDF"><FileText size={17} aria-hidden /> <span>PDF</span></Link>
                 </div>
             </div>
 
-            <div className="app-control-tabs" role="tablist" aria-label="Secciones de progreso">
-                {[
+            {(() => {
+                const progressTabs = [
                     { id: 'overview', label: 'General', icon: Activity },
                     { id: 'nutrition', label: 'Nutrición', icon: Utensils },
                     { id: 'goals', label: 'Objetivos', icon: Target },
                     { id: 'strength', label: 'Fuerza', icon: Zap },
                     { id: 'muscles', label: 'Músculos', icon: Dumbbell }
-                ].map(tab => (
-                    <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={uiState.activeTab === tab.id}
-                        onClick={() => setUIState(prev => ({ ...prev, activeTab: tab.id }))}
+                ];
+                const activeIdx = Math.max(0, progressTabs.findIndex(t => t.id === uiState.activeTab));
+                return (
+                    <div
+                        className="app-control-tabs liquid-surface"
+                        data-liquid-lens="bar"
+                        role="tablist"
+                        aria-label="Secciones de progreso"
+                        style={{ '--tab-count': progressTabs.length, '--tab-active': activeIdx }}
                     >
-                        <tab.icon size={14} aria-hidden />
-                        {tab.label}
-                    </button>
-                ))}
-            </div>
+                        <span className="app-control-tabs-indicator" aria-hidden="true" />
+                        {progressTabs.map(tab => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                role="tab"
+                                aria-selected={uiState.activeTab === tab.id}
+                                onClick={() => setUIState(prev => ({ ...prev, activeTab: tab.id }))}
+                            >
+                                <tab.icon size={14} aria-hidden />
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+                );
+            })()}
 
             {uiState.activeTab === 'nutrition' && <Suspense fallback={<p role="status">Cargando tendencias…</p>}><NutritionTrends /></Suspense>}
 

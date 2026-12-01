@@ -1319,7 +1319,10 @@ function WorkoutPage() {
             {restTimer.secondsLeft !== null && (
                 <Portal>
                 <div className="workout-timer">
-                    <div className={`workout-timer-pill liquid-surface liquid-surface--refract${restTimer.isDone ? ' workout-timer-pill--done' : ''}`}>
+                    <div
+                        className={`workout-timer-pill liquid-surface${restTimer.isDone ? ' workout-timer-pill--done' : ''}`}
+                        data-liquid-lens="pill"
+                    >
                         {restTimer.isDone ? (
                             <>
                                 <Check size={16} strokeWidth={3} aria-hidden />
@@ -1346,16 +1349,16 @@ function WorkoutPage() {
                 </Portal>
             )}
 
-            {/* Header compacto */}
-            <div className="flex items-center justify-between mb-2">
-                <button type="button" onClick={() => navigate(-1)} aria-label="Volver" className="p-2.5 min-w-[44px] min-h-[44px] -ml-1 hover:bg-[var(--bg-card)] rounded-full transition-colors active:scale-95 flex items-center justify-center">
-                    <ArrowLeft size={20} className="text-[var(--text-primary)]" />
+            {/* Header flotante Liquid Glass */}
+            <div className="workout-topbar liquid-surface" data-liquid-lens="bar">
+                <button type="button" onClick={() => navigate(-1)} aria-label="Volver" className="workout-topbar-btn">
+                    <ArrowLeft size={19} />
                 </button>
-                <div className="flex flex-col items-center min-w-0 px-1">
-                    <span className="text-[10px] font-bold text-[var(--text-secondary)] uppercase tracking-widest truncate max-w-[12rem]">
+                <div className="flex flex-col items-center min-w-0 px-2">
+                    <span className="text-[10px] font-bold text-[var(--text-primary)]/85 uppercase tracking-widest truncate max-w-[12rem]">
                         {workoutState.dayName}
                     </span>
-                    <div className="flex gap-0.5 mt-1 items-center" role="tablist" aria-label="Ejercicios del día">
+                    <div className="flex gap-0.5 mt-0.5 items-center" role="tablist" aria-label="Ejercicios del día">
                         {workoutState.exercises.map((ex, i) => {
                             const done = completedExerciseIds.includes(ex.id);
                             const skipped = skippedExerciseIds.includes(ex.id);
@@ -1367,38 +1370,39 @@ function WorkoutPage() {
                                 aria-selected={i === workoutState.currentIndex}
                                 aria-label={`Ejercicio ${i + 1}: ${ex.name}${done ? ' (completado)' : skipped ? ' (saltado)' : ''}`}
                                 onClick={() => goToExercise(i)}
-                                className={`min-h-[28px] min-w-[28px] flex items-center justify-center rounded-full transition-all active:scale-90 ${
+                                className={`min-h-[24px] min-w-[24px] flex items-center justify-center rounded-full transition-all active:scale-90 ${
                                     i === workoutState.currentIndex ? 'px-1' : ''
                                 }`}
                             >
                                 <span className={`rounded-full block transition-all ${
-                                    i === workoutState.currentIndex ? 'w-5 h-2 bg-[var(--primary)]'
+                                    i === workoutState.currentIndex ? 'w-5 h-2 bg-[#e2d4ff] shadow-[0_0_8px_rgba(226,212,255,0.55)]'
                                     : done ? 'w-2 h-2 bg-[var(--success)]'
                                     : skipped ? 'w-2 h-2 bg-orange-500/70'
-                                    : 'w-2 h-2 bg-[var(--border)]'
+                                    : 'w-2 h-2 bg-white/25'
                                 }`} />
                             </button>
                             );
                         })}
                     </div>
                 </div>
-                <button type="button" onClick={loadHistoryModal} aria-label="Historial del ejercicio" className="p-2.5 min-w-[44px] min-h-[44px] -mr-1 hover:bg-[var(--bg-card)] rounded-full transition-colors text-[var(--text-secondary)] active:scale-95 flex items-center justify-center">
-                    <History size={20} />
+                <button type="button" onClick={loadHistoryModal} aria-label="Historial del ejercicio" className="workout-topbar-btn text-[var(--text-primary)]/85">
+                    <History size={19} />
                 </button>
             </div>
 
             {persistenceError && <p role="alert" className="text-sm text-red-400 mb-3">{persistenceError}</p>}
             {/* Título + meta (compacto) */}
             <div className="workout-title-panel">
-                <div className="flex items-center justify-between gap-1 mb-1">
+                <div className="flex items-center justify-between gap-2 mb-1">
                     <button
                         type="button"
                         onClick={() => goToExercise(workoutState.currentIndex - 1)}
                         disabled={workoutState.currentIndex === 0}
                         aria-label="Ejercicio anterior"
-                        className="p-2.5 min-w-[44px] min-h-[44px] rounded-xl hover:bg-[var(--bg-card)] text-[var(--text-secondary)] disabled:opacity-20 flex items-center justify-center"
+                        className="workout-pill-btn liquid-surface p-2 min-w-[44px] min-h-[44px] text-[var(--text-primary)] disabled:opacity-25 flex items-center justify-center active:scale-90 transition-transform"
+                        data-liquid-lens="pill"
                     >
-                        <ChevronLeft size={22} />
+                        <ChevronLeft size={21} />
                     </button>
                     <h1 className="workout-title flex-1 min-w-0">
                         {currentExercise?.name || 'Ejercicio'}
@@ -1408,12 +1412,13 @@ function WorkoutPage() {
                         onClick={() => goToExercise(workoutState.currentIndex + 1)}
                         disabled={workoutState.currentIndex === workoutState.exercises.length - 1}
                         aria-label="Ejercicio siguiente"
-                        className="p-2.5 min-w-[44px] min-h-[44px] rounded-xl hover:bg-[var(--bg-card)] text-[var(--text-secondary)] disabled:opacity-20 flex items-center justify-center"
+                        className="workout-pill-btn liquid-surface p-2 min-w-[44px] min-h-[44px] text-[var(--text-primary)] disabled:opacity-25 flex items-center justify-center active:scale-90 transition-transform"
+                        data-liquid-lens="pill"
                     >
-                        <ChevronRight size={22} />
+                        <ChevronRight size={21} />
                     </button>
                 </div>
-                <p className="text-xs font-semibold text-[var(--text-secondary)] mb-2">
+                <p className="text-xs font-semibold text-[var(--text-secondary)] mb-2.5">
                     {workoutState.currentIndex + 1} / {workoutState.exercises.length}
                     <span className="mx-1.5 opacity-40">·</span>
                     Meta {currentExercise?.targetSets}×{currentExercise?.targetReps}
@@ -1445,12 +1450,13 @@ function WorkoutPage() {
                             setIsUnilateral(!isUnilateral);
                         }}
                         aria-pressed={isUnilateral}
-                        className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${isUnilateral
-                            ? 'bg-orange-500/20 text-orange-400 border-orange-500/30'
-                            : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border)]'
+                        data-liquid-lens="pill"
+                        className={`workout-pill-btn liquid-surface min-h-[44px] px-4 py-1.5 text-xs font-bold transition-transform active:scale-95 ${isUnilateral
+                            ? 'text-orange-300'
+                            : 'text-[var(--text-primary)]/90'
                         }`}
                     >
-                        {isUnilateral ? 'Unilateral' : 'Bilateral'}
+                        <span>{isUnilateral ? 'Unilateral' : 'Bilateral'}</span>
                     </button>
                     {goalTarget && !goalTarget.planExhausted && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--primary)] bg-[var(--primary)]/10 border border-[var(--primary)]/25 px-2.5 py-1.5 rounded-full">
@@ -1552,26 +1558,28 @@ function WorkoutPage() {
                 <div className="flex justify-center mt-5">
                     <button
                         onClick={copyWeightToAll}
-                        className="flex items-center gap-2 text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] px-5 py-2.5 rounded-full border border-[var(--border)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-all active:scale-95 shadow-sm"
+                        data-liquid-lens="pill"
+                        className="workout-pill-btn liquid-surface flex items-center gap-2 text-xs font-bold text-[var(--text-primary)] px-5 py-2.5 min-h-[44px] transition-transform active:scale-95"
                     >
-                        <Dumbbell size={14} />
+                        <Dumbbell size={14} className="text-[var(--primary)]" />
                         <span>Copiar {sets[0].weight}kg a todo</span>
                     </button>
                 </div>
             )}
 
             {/* Botón de acción + saltar */}
-            <div className="mt-6 mb-4 space-y-2">
+            <div className="mt-6 mb-4 space-y-2.5">
                 <button
                     type="button"
                     onClick={handlePrimaryAction}
                     disabled={uiState.saving || (!isAlreadyLogged && !hasValidSets)}
-                    className={`w-full py-4 rounded-2xl font-bold text-lg shadow-xl flex items-center justify-center gap-3 transition-all active:scale-[0.98] ${isAlreadyLogged
-                        ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border-2 border-[var(--border)] shadow-none'
+                    data-liquid-lens={!isAlreadyLogged && hasValidSets ? 'pill' : undefined}
+                    className={`w-full py-4 rounded-full font-bold text-lg flex items-center justify-center gap-3 transition-all active:scale-[0.98] ${isAlreadyLogged
+                        ? 'liquid-surface workout-pill-btn text-[var(--text-primary)]'
                         : uiState.saving
-                            ? 'bg-[var(--primary)]/80 text-[var(--on-primary)] cursor-wait'
+                            ? 'liquid-surface liquid-cta-primary opacity-80 cursor-wait'
                             : hasValidSets
-                                ? 'bg-[var(--primary)] text-[var(--on-primary)] hover:brightness-110 shadow-[var(--primary)]/25'
+                                ? 'liquid-surface liquid-cta-primary hover:brightness-110'
                                 : 'bg-[var(--bg-card)] text-[var(--text-secondary)] opacity-50 cursor-not-allowed border border-[var(--border)] shadow-none'
                         }`}
                 >
@@ -1716,7 +1724,8 @@ function WorkoutPage() {
                     onClick={() => setUIState(prev => ({ ...prev, showHistory: false }))}
                 >
                     <div
-                        className="bg-[var(--bg-card)] w-full max-h-[80vh] rounded-t-3xl overflow-hidden flex flex-col shadow-2xl animate-slide-up"
+                        className="workout-sheet liquid-surface w-full max-h-[80vh] rounded-t-3xl overflow-hidden flex flex-col animate-slide-up"
+                        data-liquid-lens="sheet"
                         onClick={e => e.stopPropagation()}
                     >
                         <div className="flex items-center justify-between p-5 border-b border-[var(--border)]">
