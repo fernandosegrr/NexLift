@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "snapshotFile": "server/data/food-catalog-snapshot.json.gz",
+  "snapshotSha256": "8796a5dfb4cef956968789290a513acefc534c9af55e44512105067c0da339c2",
+  "snapshotBytes": 866021,
+  "uncompressedBytes": 9545567,
+  "generatedFrom": {
+    "usdaFoundation": {
+      "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_json_2026-10-29.zip",
+      "version": "2026-10-29",
+      "license": "CC0-1.0 (Public Domain)",
+      "sha256": "990e7731dcec30cecbbb212896a0fe4333f38c65ce7f525e2b679f0dc27658a1"
+    },
+    "usdaSrLegacy": {
+      "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_json_2018-04.zip",
+      "version": "2018-04",
+      "license": "CC0-1.0 (Public Domain)",
+      "sha256": "70d4235ae3a2bdf48a7b9eaa1286a83fa67b6f3270436c9ce8b008213f500129"
+    },
+    "cnf2015": {
+      "url": "https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/nutrient-data/canadian-nutrient-file-2015-download-files.html",
+      "version": "2015",
+      "license": "Open Government Licence – Canada"
+    }
+  },
+  "datasets": [
+    {
+      "source": "usda-foundation",
+      "sourceVersion": "2026-10-29",
+      "sourceLicense": "CC0-1.0",
+      "totalInput": 424,
+      "accepted": 409,
+      "complete": 374,
+      "incomplete": 35,
+      "skipped": 15,
+      "clampedNegativeCarbs": 10,
+      "withPortions": 78,
+      "liquidBasisMl": 6,
+      "skipReasons": {
+        "no_macronutrients": 15
+      }
+    },
+    {
+      "source": "usda-sr-legacy",
+      "sourceVersion": "2018-04",
+      "sourceLicense": "CC0-1.0",
+      "totalInput": 7793,
+      "accepted": 7793,
+      "complete": 7793,
+      "incomplete": 0,
+      "skipped": 0,
+      "clampedNegativeCarbs": 0,
+      "withPortions": 7531,
+      "liquidBasisMl": 551,
+      "skipReasons": {}
+    },
+    {
+      "source": "cnf-2015",
+      "sourceVersion": "2015",
+      "sourceLicense": "OGL-Canada",
+      "totalInput": 30,
+      "accepted": 30,
+      "complete": 30,
+      "incomplete": 0,
+      "skipped": 0,
+      "skipReasons": {}
+    }
+  ],
+  "totalItems": 8232,
+  "curatedMxCount": 133,
+  "incompleteCount": 35,
+  "liquidBasisMlCount": 557
+}

@@ -46,6 +46,8 @@
 !server/deploy/operations-catalog.json
 !server/deploy/coach-catalog.json
 !server/deploy/release-catalog-extensions.json
+!server/data/
+!server/data/food-catalog-manifest.json
 !server/staging/
 !server/staging/container.mjs
 !server/staging/egress.mjs
@@ -78,6 +80,7 @@
 **/*.zip
 **/*.tar
 **/*.gz
+!server/data/food-catalog-snapshot.json.gz
 **/*.bak
 **/*.pem
 **/*.key

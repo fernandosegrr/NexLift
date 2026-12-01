@@ -4,7 +4,9 @@ export const meals = ['breakfast', 'lunch', 'dinner', 'snacks'];
 export const sections = ['water', 'steps', 'notes', 'supplements'];
 export const nutrients = ['kcal', 'protein', 'carbs', 'fat'];
 export const energyLevels = ['inactive', 'low', 'active', 'very'];
-export const diarySources = ['catalog', 'manual', 'label', 'open-food-facts'];
+export const basisUnits = ['g', 'ml'];
+export const catalogSources = ['catalog', 'usda-foundation', 'usda-sr-legacy', 'cnf-2015'];
+export const diarySources = [...catalogSources, 'manual', 'label', 'open-food-facts'];
 
 export class DiaryError extends Error {
     constructor(message, status = 422) {
@@ -52,17 +54,40 @@ export function barcodeCode(value) {
 }
 
 export function diaryEntry(value) {
-    const b = object(value, ['meal', 'name', 'grams', 'baseGrams', 'foodKey', 'source', 'barcode', ...nutrients]);
+    const b = object(value, [
+        'meal', 'name', 'grams', 'baseGrams', 'foodKey', 'source', 'barcode',
+        'basisUnit', 'portionLabel', 'portionQuantity', 'preparation', 'sourceVersion', 'externalId', 'missingNutrients',
+        ...nutrients,
+    ]);
     if (!meals.includes(b.meal)) invalid();
     if ((b.source != null && !diarySources.includes(b.source)) ||
-        (b.source === 'catalog' && !b.foodKey) || (b.source === 'open-food-facts' && !b.barcode) ||
+        (catalogSources.includes(b.source) && !b.foodKey) || (b.source === 'open-food-facts' && !b.barcode) ||
         (b.barcode != null && !['label', 'open-food-facts'].includes(b.source))) invalid();
+    if (b.basisUnit != null && !basisUnits.includes(b.basisUnit)) invalid();
+    let missingNutrients;
+    if (b.missingNutrients != null) {
+        if (!Array.isArray(b.missingNutrients) || b.missingNutrients.length > nutrients.length ||
+            new Set(b.missingNutrients).size !== b.missingNutrients.length ||
+            b.missingNutrients.some(key => !nutrients.includes(key))) invalid();
+        missingNutrients = b.missingNutrients;
+    }
     return {
         meal: b.meal, name: string(b.name, 1, 120), grams: grams(b.grams), baseGrams: grams(b.baseGrams),
         foodKey: b.foodKey == null ? null : string(b.foodKey, 1, 80),
         ...(b.source != null ? { source: b.source } : {}),
         ...(b.barcode != null ? { barcode: barcodeCode(b.barcode) } : {}),
-        ...Object.fromEntries(nutrients.map(key => [key, limit(b[key], 0, key === 'kcal' ? 100000 : 10000)])),
+        ...(b.basisUnit != null ? { basisUnit: b.basisUnit } : {}),
+        ...(b.portionLabel != null ? { portionLabel: string(b.portionLabel, 1, 120) } : {}),
+        ...(b.portionQuantity != null ? { portionQuantity: limit(b.portionQuantity, 0.0001, 10000) } : {}),
+        ...(b.preparation != null ? { preparation: string(b.preparation, 1, 80) } : {}),
+        ...(b.sourceVersion != null ? { sourceVersion: string(b.sourceVersion, 1, 40) } : {}),
+        ...(b.externalId != null ? { externalId: string(b.externalId, 1, 80) } : {}),
+        ...(missingNutrients != null ? { missingNutrients } : {}),
+        ...Object.fromEntries(nutrients.map(key => {
+            const raw = b[key];
+            if (raw == null && missingNutrients?.includes(key)) return [key, 0];
+            return [key, limit(raw, 0, key === 'kcal' ? 100000 : 10000)];
+        })),
     };
 }
 

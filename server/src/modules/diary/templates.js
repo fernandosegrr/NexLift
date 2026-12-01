@@ -16,9 +16,9 @@ export function validateTemplateItems(items, servings) {
     }
 }
 
-export function snapshotTemplate({ name, kind, servings, items } = {}) {
+export function snapshotTemplate({ name, kind, servings, items } = {}, catalogMap) {
     const details = templateDetails({ name, kind, servings });
-    const snapshots = mealSnapshots(mealDraft({ meal: meals[0], items }));
+    const snapshots = mealSnapshots(mealDraft({ meal: meals[0], items }), catalogMap);
     validateTemplateItems(snapshots, servings);
     return { ...details, items: snapshots };
 }

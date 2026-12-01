@@ -9,6 +9,7 @@ import { expectedReleaseCatalog } from './releaseGate.js';
 const reviewed = [
     ['202611300001_diary', 'ecc0c8e0a3c9fc78614d47a10e83b77dbd8af2cdfe52c039847ffc757564473f'],
     ['202611300002_diary_activity_quick', 'f919796a10bbd05cbc22b20221ed8d5f39752880a0ee96a00f39eb875654bedb'],
+    ['202612010001_food_catalog', 'd9c816fd7e320e68424828c014be1617fdcc8dcba1f32620824ae252d43a6ae8'],
 ];
 const literal = value => `'${value.replaceAll("'", "''")}'`;
 const read = async relative => (await readFile(new URL(relative, import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
@@ -56,18 +57,18 @@ function rowDigest(table, row, filter = '') {
 
 export async function diaryUpgradePlan() {
     const files = await migrationFiles();
-    if (files.length !== 6 || !reviewed.every(([name, checksum], i) => files[4 + i].name === name && files[4 + i].checksum === checksum)) {
-        throw new Error('Only the two reviewed Diario migrations are supported');
+    if (files.length !== 7 || !reviewed.every(([name, checksum], i) => files[4 + i].name === name && files[4 + i].checksum === checksum)) {
+        throw new Error('Only the three reviewed Diario and food catalog migrations are supported');
     }
     const original = JSON.parse(await read('./coach-catalog.json')).catalog;
     const current = await expectedReleaseCatalog();
-    if (current.tables.length !== original.tables.length + 5) throw new Error('Phase 3 Prisma client required');
+    if (current.tables.length !== original.tables.length + 6) throw new Error('Food catalog Prisma client required');
     const operations = JSON.parse(await read('./operations-catalog.json'));
     const source = await read('../audit/postgresql/catalog.sql');
     const catalogQuery = source.slice(source.indexOf('WITH tables AS'), source.lastIndexOf('COMMIT;')).trim().replace(/;$/, '');
     const opsQuery = catalogQuery.replaceAll("n.nspname = 'public'", "n.nspname = 'nexlift_operations'")
         .replaceAll("n.nspname='public'", "n.nspname='nexlift_operations'");
-    const [guarded, quick] = await Promise.all(reviewed.map(([name]) => read(`../prisma/migrations/${name}/migration.sql`)));
+    const [guarded, quick, foodCatalog] = await Promise.all(reviewed.map(([name]) => read(`../prisma/migrations/${name}/migration.sql`)));
     // Separate reviewed entrypoint, like coach-upgrade. Original files and their rehearsal guards stay intact.
     const diary = guarded.slice(guarded.indexOf('CREATE TABLE "DiaryDay"'), guarded.lastIndexOf('COMMIT;')).trim();
     const names = original.tables.map(table => table.name);
@@ -97,7 +98,7 @@ DO $nexlift$ BEGIN
 END $nexlift$;
 LOCK TABLE ${locks.join(', ')} IN SHARE ROW EXCLUSIVE MODE;
 DO $nexlift$ BEGIN
-    IF (SELECT count(*) FROM public._prisma_migrations) NOT IN (4, 6) OR
+    IF (SELECT count(*) FROM public._prisma_migrations) NOT IN (4, 7) OR
        EXISTS(SELECT 1 FROM public._prisma_migrations WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL OR coalesce(logs, '') <> '') OR
        (SELECT jsonb_agg(jsonb_build_array(migration_name, checksum) ORDER BY migration_name COLLATE "C") FROM public._prisma_migrations)
           NOT IN (${historic}::jsonb, ${complete}::jsonb)
@@ -111,6 +112,7 @@ SELECT set_config('nexlift.diary_upgrade_fingerprint', ${digest}, true) \\gset
 SET LOCAL search_path=public,pg_catalog;
 ${diary}
 ${quick}
+${foodCatalog}
 SET LOCAL search_path=pg_catalog;
 INSERT INTO public._prisma_migrations(id, checksum, finished_at, migration_name, started_at, applied_steps_count) VALUES
 ${reviewed.map(([name, checksum]) => `  (gen_random_uuid()::text, ${literal(checksum)}, CURRENT_TIMESTAMP, ${literal(name)}, CURRENT_TIMESTAMP, 1)`).join(',\n')};
@@ -119,7 +121,7 @@ DO $nexlift$ BEGIN
     THEN RAISE EXCEPTION 'Pre-existing records changed'; END IF;
 END $nexlift$;
 \\endif
-${assertCatalog(catalogQuery, current, 'Phase 3 catalog mismatch')}
+${assertCatalog(catalogQuery, current, 'Food catalog release mismatch')}
 COMMIT;
 SELECT 'NEXLIFT_DIARY_UPGRADE_READY pending_before=' || :'diary_pending';
 `;

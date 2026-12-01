@@ -8,7 +8,8 @@ export const HAS_HISTORY_FIELDS = Prisma.dmmf.datamodel.models.find(m => m.name 
 export const HAS_COACH = Prisma.dmmf.datamodel.models.some(m => m.name === 'CoachCheckIn');
 export const HAS_DIARY = Prisma.dmmf.datamodel.models.some(m => m.name === 'DiaryDay');
 export const HAS_QUICK_DIARY = Prisma.dmmf.datamodel.models.some(m => m.name === 'DiaryMealTemplate');
-export const BACKUP_VERSION = HAS_QUICK_DIARY ? 8 : HAS_DIARY ? 7 : HAS_COACH ? 6 : HAS_HISTORY_FIELDS ? 5 : 4;
+export const HAS_FOOD_CATALOG = Prisma.dmmf.datamodel.models.some(m => m.name === 'FoodCatalogItem');
+export const BACKUP_VERSION = HAS_FOOD_CATALOG ? 9 : HAS_QUICK_DIARY ? 8 : HAS_DIARY ? 7 : HAS_COACH ? 6 : HAS_HISTORY_FIELDS ? 5 : 4;
 export const HISTORY_FIELDS = {
     Exercise: ['userId', 'archivedAt'],
     WorkoutLog: ['userId', 'exerciseNameSnapshot', 'muscleGroupSnapshot', 'isUnilateralSnapshot', 'snapshotSource', 'contextCapturedAt', 'originRoutineId', 'originRoutineDayId'],
@@ -18,11 +19,13 @@ export const COACH_ENTITIES = ['CoachCheckIn', 'CoachExerciseConfig', 'CoachMeas
 export const DIARY_ENTITIES = ['DiaryDay', 'DiaryEntry', 'DiaryPreferences'];
 export const QUICK_DIARY_ENTITIES = ['DiaryMealTemplate'];
 export const QUICK_DIARY_FIELDS = { WorkoutLog: ['durationMin'], DiaryEntry: ['source', 'barcode'], DiaryPreferences: ['energyProfile'] };
+export const CATALOG_ENTRY_FIELDS = { DiaryEntry: ['basisUnit', 'portionLabel', 'portionQuantity', 'preparation', 'sourceVersion', 'externalId', 'missingNutrients'] };
 export const ENTITY_NAMES = ['User', 'Routine', 'RoutineBlock', 'RoutineDay', 'Exercise', 'WorkoutLog', 'SetLog', 'PersonalRecord', 'BodyLog', 'Goal', 'RestLog', 'CardioSession', 'CardioSegment', 'TrainingProfile', 'SuggestionLog', ...(HAS_COACH ? COACH_ENTITIES : []), ...(HAS_DIARY ? DIARY_ENTITIES : []), ...(HAS_QUICK_DIARY ? QUICK_DIARY_ENTITIES : [])];
 export const EXCLUDED_MODELS = {
     PushSubscription: 'Claves y endpoints de autenticación push: volver a suscribirse.',
     PendingReminder: 'Temporizadores efímeros: regenerar al entrenar; no reenviar avisos antiguos.',
     ...(HAS_DIARY ? { DiaryEntryReceipt: 'Acuses técnicos de registro. El respaldo incluye las entradas confirmadas vigentes.' } : {}),
+    ...(HAS_FOOD_CATALOG ? { FoodCatalogItem: 'Catálogo nutricional compartido de referencia pública (reimportable de forma idempotente).' } : {}),
 };
 export const USER_FIELDS = ['id', 'username', 'email', 'firstName', 'lastName', 'phone', 'birthDate', 'avatarUrl', 'createdAt', 'updatedAt', 'creatineReminderEnabled', 'creatineReminderTime'];
 export const PROFILE_FIELDS = ['firstName', 'lastName', 'phone', 'birthDate', 'avatarUrl', 'creatineReminderEnabled', 'creatineReminderTime'];
@@ -56,7 +59,7 @@ export function sealBackup(data, { generatedAt = new Date().toISOString(), ident
 
 export function validateBackup(input) {
     const b = jsonCopy(input);
-    if (![4, 5, 6, 7, 8].includes(b?.backupSchemaVersion) || b.backupSchemaVersion > BACKUP_VERSION) fail('Versión de respaldo no soportada.');
+    if (![4, 5, 6, 7, 8, 9].includes(b?.backupSchemaVersion) || b.backupSchemaVersion > BACKUP_VERSION) fail('Versión de respaldo no soportada.');
     if (!b.integrity || b.integrity.algorithm !== 'sha256') fail('Falta el checksum del respaldo.');
     const { integrity, ...content } = b;
     if (checksum(content) !== integrity.sha256) fail('Checksum global incorrecto: archivo modificado o incompleto.');
@@ -73,7 +76,8 @@ export function validateBackup(input) {
         if (!Array.isArray(rows) || b.manifest[name]?.count !== rows.length || b.manifest[name]?.sha256 !== checksum(rows)) fail(`Conteo/checksum incorrecto: ${name}.`);
         ids[name] = new Set();
         const fields = fieldsFor(name).filter(f => (b.backupSchemaVersion !== 4 || !HISTORY_FIELDS[name]?.includes(f.name)) &&
-            (b.backupSchemaVersion >= 8 || !QUICK_DIARY_FIELDS[name]?.includes(f.name)));
+            (b.backupSchemaVersion >= 8 || !QUICK_DIARY_FIELDS[name]?.includes(f.name)) &&
+            (b.backupSchemaVersion >= 9 || !CATALOG_ENTRY_FIELDS[name]?.includes(f.name)));
         for (const row of rows) {
             if (!row || typeof row !== 'object' || Array.isArray(row)) fail(`Registro inválido: ${name}.`);
             if (Object.keys(row).sort().join() !== fields.map(f => f.name).sort().join()) fail(`Campos incompletos/desconocidos: ${name} ${row.id || ''}.`);

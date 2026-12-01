@@ -29,6 +29,7 @@ WORKDIR /app/server
 COPY --from=builder --chown=node:node /app/server/node_modules ./node_modules
 COPY --chown=node:node server/package.json ./package.json
 COPY --chown=node:node server/prisma/ ./prisma/
+COPY --chown=node:node server/data/ ./data/
 COPY --chown=node:node server/deploy/release-migrate.mjs ./deploy/release-migrate.mjs
 ENV NODE_ENV=production
 USER node
@@ -51,6 +52,7 @@ COPY --from=builder --chown=node:node /app/server/build/ ./build/
 COPY --from=builder --chown=node:node /app/client/dist/ /app/client/dist/
 COPY --chown=node:node server/package.json ./package.json
 COPY --chown=node:node server/prisma/ ./prisma/
+COPY --chown=node:node server/data/ ./data/
 COPY --chown=node:node server/deploy/ ./deploy/
 COPY --chown=node:node server/audit/postgresql/audit-tools.mjs server/audit/postgresql/catalog.sql ./audit/postgresql/
 COPY --chown=node:node server/audit/database/declared-catalog.json ./audit/database/declared-catalog.json

@@ -1,4 +1,4 @@
-import { BACKUP_VERSION, ENTITY_NAMES, fieldsFor, sealBackup, validateBackup, checksum, BackupError, jsonCopy, USER_FIELDS, HAS_HISTORY_FIELDS, HAS_QUICK_DIARY, QUICK_DIARY_FIELDS } from './backupFormat.js';
+import { BACKUP_VERSION, ENTITY_NAMES, fieldsFor, sealBackup, validateBackup, checksum, BackupError, jsonCopy, USER_FIELDS, HAS_HISTORY_FIELDS, HAS_QUICK_DIARY, QUICK_DIARY_FIELDS, HAS_FOOD_CATALOG, CATALOG_ENTRY_FIELDS } from './backupFormat.js';
 
 function addHistoryContext(original) {
     const data = original.data, owner = original.source.userId;
@@ -26,7 +26,15 @@ export function readBackup(input) {
                 for (const [name, fields] of Object.entries(QUICK_DIARY_FIELDS)) {
                     for (const row of original.data[name]) {
                         for (const field of fields) row[field] = null;
-                        omitted[`${name}:${row.id}`] = fields;
+                        omitted[`${name}:${row.id}`] = [...(omitted[`${name}:${row.id}`] ?? []), ...fields];
+                    }
+                }
+            }
+            if (HAS_FOOD_CATALOG && original.backupSchemaVersion < 9) {
+                for (const [name, fields] of Object.entries(CATALOG_ENTRY_FIELDS)) {
+                    for (const row of original.data[name]) {
+                        for (const field of fields) row[field] = field === 'missingNutrients' ? [] : null;
+                        omitted[`${name}:${row.id}`] = [...(omitted[`${name}:${row.id}`] ?? []), ...fields];
                     }
                 }
             }

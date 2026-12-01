@@ -100,23 +100,62 @@ model DiaryDay {
 }
 
 model DiaryEntry {
-  id          String   @id
-  dayId       String
-  day         DiaryDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
-  meal        String
-  name        String
-  grams       Float
-  baseGrams   Float
-  kcal        Float
-  protein     Float
-  carbs       Float
-  fat         Float
-  foodKey     String?
-  source      String?
-  barcode     String?
-  createdAt   DateTime @default(now())
+  id               String   @id
+  dayId            String
+  day              DiaryDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  meal             String
+  name             String
+  grams            Float
+  baseGrams        Float
+  kcal             Float
+  protein          Float
+  carbs            Float
+  fat              Float
+  foodKey          String?
+  source           String?
+  barcode          String?
+  basisUnit        String?
+  portionLabel     String?
+  portionQuantity  Float?
+  preparation      String?
+  sourceVersion    String?
+  externalId       String?
+  missingNutrients String[] @default([])
+  createdAt        DateTime @default(now())
 
   @@index([dayId, createdAt])
+}
+
+model FoodCatalogItem {
+  id               String   @id
+  source           String
+  sourceVersion    String
+  sourceLicense    String
+  externalId       String
+  nameOriginal     String
+  nameEs           String
+  aliases          String[] @default([])
+  category         String?
+  preparation      String?
+  basisUnit        String   @default("g")
+  basisAmount      Float    @default(100)
+  kcal             Float?
+  protein          Float?
+  carbs            Float?
+  fat              Float?
+  completeness     String   @default("complete")
+  portions         Json     @default("[]")
+  searchText       String
+  searchTokens     String[] @default([])
+  popularityRank   Int      @default(0)
+  isMexicanCurated Boolean  @default(false)
+  referenceNote    String?
+  updatedAt        DateTime @updatedAt
+
+  @@unique([source, externalId])
+  @@index([source])
+  @@index([completeness])
+  @@index([popularityRank])
 }
 
 model DiaryPreferences {

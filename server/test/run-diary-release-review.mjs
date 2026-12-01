@@ -35,7 +35,8 @@ const role = 'nexlift_diary_release';
 const connection = ['-h', '127.0.0.1', '-p', port, '-U', role];
 const clients = [];
 const firstDiaryMigration = '202611300001_diary';
-const currentMigration = '202611300002_diary_activity_quick';
+const phase3Migration = '202611300002_diary_activity_quick';
+const currentMigration = '202612010001_food_catalog';
 const date = '2026-11-30';
 const owner = 'release-diary-a';
 const copyOwner = 'release-diary-b';
@@ -83,7 +84,7 @@ const history = targetDb => targetDb.db.$transaction(tx => readMigrationHistory(
 
 async function stageHistoricalJob({ diary }) {
     const stage = path.join(root, diary ? 'phase2-server' : 'pre-diary-server');
-    const excludedMigrations = diary ? [currentMigration] : [firstDiaryMigration, currentMigration];
+    const excludedMigrations = diary ? [phase3Migration, currentMigration] : [firstDiaryMigration, phase3Migration, currentMigration];
     await mkdir(path.join(stage, 'deploy'), { recursive: true });
     await copyFile(migrationFile, path.join(stage, 'deploy/release-migrate.mjs'));
     await symlink(path.join(serverDir, 'node_modules'), path.join(stage, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -94,10 +95,13 @@ async function stageHistoricalJob({ diary }) {
         if (!excludedMigrations.includes(name)) await cp(path.join(source, 'migrations', name), path.join(migrations, name), { recursive: true });
     }
     const current = await readFile(path.join(source, 'schema.prisma'), 'utf8');
-    const oldFields = /^ {2}(?:diaryMealTemplates|durationMin Float\?|source +String\?|barcode +String\?|energyProfile Json\?)[^\r\n]*\r?\n/gm;
-    assert.equal([...current.matchAll(oldFields)].length, 5, 'Unexpected Phase 3 fields in schema');
-    const staged = current.replace(oldFields, '').replace(/\r?\nmodel DiaryMealTemplate \{[\s\S]*?\r?\n\}\r?\n/, '\n');
+    const oldFields = /^ {2}(?:diaryMealTemplates|durationMin Float\?|source +String\?|barcode +String\?|energyProfile Json\?|basisUnit +String|portionLabel +String\?|portionQuantity +Float\?|preparation +String\?|sourceVersion +String\?|externalId +String\?|missingNutrients +String\[\])[^\r\n]*\r?\n/gm;
+    assert.equal([...current.matchAll(oldFields)].length, 12, 'Unexpected Phase 3 / Catalog fields in schema');
+    const staged = current.replace(oldFields, '')
+        .replace(/\r?\nmodel DiaryMealTemplate \{[\s\S]*?\r?\n\}\r?\n/, '\n')
+        .replace(/\r?\nmodel FoodCatalogItem \{[\s\S]*?\r?\n\}\r?\n/, '\n');
     assert(!staged.includes('DiaryMealTemplate'));
+    assert(!staged.includes('FoodCatalogItem'));
     const historical = diary ? staged : staged
         .replace(/^ {2}diary(?:Days|Preferences|Receipts)[^\r\n]*\r?\n/gm, '')
         .replace(/^model Diary(?:Day|Entry|EntryReceipt|Preferences) \{[\s\S]*?^\}\r?\n/gm, '');
@@ -111,7 +115,10 @@ const existingTables = {
     CardioSession: [], CardioSegment: [], BodyLog: [], CoachCheckIn: [],
 };
 const diaryTables = {
-    DiaryDay: [], DiaryEntry: ['source', 'barcode'], DiaryPreferences: ['energyProfile'], DiaryEntryReceipt: [],
+    DiaryDay: [],
+    DiaryEntry: ['source', 'barcode', 'basisUnit', 'portionLabel', 'portionQuantity', 'preparation', 'sourceVersion', 'externalId', 'missingNutrients'],
+    DiaryPreferences: ['energyProfile'],
+    DiaryEntryReceipt: [],
 };
 async function snapshot({ db }, { diary = true } = {}) {
     const tables = diary ? { ...existingTables, ...diaryTables } : existingTables;
@@ -190,7 +197,7 @@ try {
     seed(beforeDiary, withoutDiary);
     const originalTraining = await snapshot(beforeDiary, withoutDiary);
     const beforeDiaryHistory = await history(beforeDiary);
-    assert.deepEqual(beforeDiaryHistory.pending, [firstDiaryMigration, currentMigration]);
+    assert.deepEqual(beforeDiaryHistory.pending, [firstDiaryMigration, phase3Migration, currentMigration]);
     const diaryFromBackup = await target('a1');
     cloneBackup(beforeDiary, diaryFromBackup, 'pre-diary.dump');
     assert.deepEqual((await history(diaryFromBackup)).rows, beforeDiaryHistory.rows);
@@ -199,12 +206,13 @@ try {
     const bothApplied = await history(diaryFromBackup);
     assert.deepEqual(bothApplied.pending, []);
     assert.deepEqual(bothApplied.rows.filter(row => !beforeDiaryHistory.pending.includes(row.migration_name)), beforeDiaryHistory.rows);
-    assert.equal(bothApplied.rows.length, beforeDiaryHistory.rows.length + 2);
+    assert.equal(bothApplied.rows.length, beforeDiaryHistory.rows.length + 3);
     assert.deepEqual(await snapshot(diaryFromBackup, withoutDiary), originalTraining);
     const bothPreflight = await releasePreflight(diaryFromBackup.db);
     assert.equal(bothPreflight.ready, true);
     assert.equal(bothPreflight.counts.DiaryEntry, 0);
     assert.equal(bothPreflight.counts.DiaryMealTemplate, 0);
+    assert.equal(bothPreflight.counts.FoodCatalogItem, 0);
     migrate(diaryFromBackup);
     assert.deepEqual((await history(diaryFromBackup)).rows, bothApplied.rows);
     assert.deepEqual(await snapshot(beforeDiary, withoutDiary), originalTraining);
@@ -239,7 +247,7 @@ try {
     seed(phase2);
     const original = await snapshot(phase2);
     const baseHistory = await history(phase2);
-    assert.deepEqual(baseHistory.pending, [currentMigration]);
+    assert.deepEqual(baseHistory.pending, [phase3Migration, currentMigration]);
     assert.equal(baseHistory.rows.length, 5);
     await saveCatalog(phase2, 'catalog-phase2.json');
     const upgraded = await target('a3');
@@ -271,20 +279,21 @@ try {
     migrate(upgraded);
     const migrated = await history(upgraded);
     assert.deepEqual(migrated.pending, []);
-    assert.equal(migrated.rows.length, 6);
-    assert.deepEqual(migrated.rows.filter(row => row.migration_name !== currentMigration), baseHistory.rows);
+    assert.equal(migrated.rows.length, 7);
+    assert.deepEqual(migrated.rows.filter(row => ![phase3Migration, currentMigration].includes(row.migration_name)), baseHistory.rows);
     assert.deepEqual(await snapshot(upgraded), original);
     assert.deepEqual(await snapshot(phase2), original);
     await saveCatalog(upgraded, 'catalog-phase3.json');
     migrate(upgraded);
     assert.deepEqual((await history(upgraded)).rows, migrated.rows);
     assert.deepEqual(await snapshot(upgraded), original);
-    evidence.checked.push('Job del Dockerfile: solo Fase 3 aplicada, segundo intento sin cambios y datos de Fase 2 intactos');
+    evidence.checked.push('Job del Dockerfile: Fase 3 y catálogo aplicados, segundo intento sin cambios y datos de Fase 2 intactos');
     console.log(evidence.checked.join('\n'));
     const reportedChecks = evidence.checked.length;
     const preflight = await releasePreflight(upgraded.db);
-    assert.equal(preflight.appliedMigrations, 6);
+    assert.equal(preflight.appliedMigrations, 7);
     assert.equal(preflight.counts.DiaryMealTemplate, 0);
+    assert.equal(preflight.counts.FoodCatalogItem, 0);
     assert.equal(preflight.counts.DiaryEntry, 2);
 
     const jwtSecret = randomUUID() + randomUUID();
@@ -317,7 +326,7 @@ try {
     }
     assert.equal((await (await fetch(origin + '/api/health')).json()).status, 'ok');
     assert.match(await (await fetch(origin + '/diary')).text(), /<div id="root">/);
-    assert.match(await (await fetch(origin + '/sw.js')).text(), /diary-activity-phase3/);
+    assert.match(await (await fetch(origin + '/sw.js')).text(), /v4\.1-liquid-glass-catalog/);
     const request = async (route, { account = owner, method = 'GET', body } = {}) => {
         const token = jwt.sign({ userId: account, tokenVersion: 0 }, jwtSecret, { expiresIn: '5m' });
         const response = await fetch(origin + '/api' + route, { method,
@@ -362,7 +371,7 @@ try {
     await upgraded.db.user.create({ data: { id: copyOwner, username: 'release-bea', email: 'bea@synthetic.invalid',
         passwordHash: 'other-test-hash', firstName: 'Bea', lastName: 'Local' } });
     const portable = await request('/backup/export');
-    assert.equal(portable.backupSchemaVersion, 8);
+    assert.equal(portable.backupSchemaVersion, 9);
     const dry = await request('/backup/import?dryRun=true&restoreProfile=true', { account: copyOwner, method: 'POST', body: portable });
     assert.equal(dry.stats.DiaryMealTemplate.wouldCreate, 2);
     assert.equal(dry.stats.WorkoutLog.wouldCreate, 1);

@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { compareCatalog, loadDeclared } from '../audit/postgresql/audit-tools.mjs';
 import { readMigrationHistory, migrationFiles } from '../src/services/migrationHistory.js';
-import { BackupError, HAS_COACH, HAS_DIARY, HAS_QUICK_DIARY } from '../src/services/backupFormat.js';
+import { BackupError, HAS_COACH, HAS_DIARY, HAS_QUICK_DIARY, HAS_FOOD_CATALOG } from '../src/services/backupFormat.js';
 import { hasHistoryPersistence } from '../src/services/historyPersistence.js';
 
 export function businessCatalog(catalog) {
@@ -17,6 +17,7 @@ export async function expectedReleaseCatalog() {
         HAS_COACH && extensions.coach,
         HAS_DIARY && extensions.diary,
         HAS_QUICK_DIARY && extensions.activityAndQuickLog,
+        HAS_FOOD_CATALOG && extensions.foodCatalog,
     ].filter(value => value !== false);
     return Object.fromEntries(Object.entries(catalog).map(([section, rows]) =>
         [section, rows.concat(active.flatMap(extension => extension[section]))]));

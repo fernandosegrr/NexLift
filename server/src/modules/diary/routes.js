@@ -4,10 +4,11 @@ import { shiftTrainingCivilDate } from '../../generated/training.cjs';
 import { readCheckin, withCheckinLock, writeCheckin } from '../bodyTracking/checkin.js';
 import { DiaryError, diaryDate, diaryDay, diaryEntry, diaryPreferences, grams, sections } from './validation.js';
 import { analyzeDiaryPhoto } from './photoAnalysis.js';
-import { diaryNutrition, mealDraft, mealSnapshots } from './meal.js';
+import { diaryNutrition, loadCatalogMap, mealDraft, mealSnapshots } from './meal.js';
 import { diaryActivity, diaryTrends, mondayOf, updateDuration } from './activity.js';
 import { lookupProduct } from './products.js';
 import { snapshotTemplate, templateDetails } from './templates.js';
+import { getCatalogFoodByKey, resolveScannerMatches, searchFoodCatalog } from './catalog/search.js';
 
 const emptyDay = { waterMl: 0, steps: null, notes: '', supplements: [], closed: false };
 const defaultPreferences = { cupMl: 250, sections, kcal: null, protein: null, carbs: null, fat: null };
@@ -72,7 +73,7 @@ async function saveEntries(db, userId, date, day, { requestId, hashInput, count,
     if (await db.diaryEntry.findFirst({ where: { id: { in: ids }, day: { userId } } })) return; // Restored before the browser retried.
     editable(day);
     if ((day?.entries.length ?? 0) + count > 200) throw new DiaryError('El día admite hasta 200 alimentos.');
-    const data = snapshots();
+    const data = await snapshots();
     const current = day ?? await db.diaryDay.create({ data: { userId, date, supplements: [] } });
     await db.diaryEntry.createMany({ data: data.map((row, index) => ({ ...row, id: ids[index], dayId: current.id })) });
     await db.diaryEntryReceipt.create({ data: { id, userId, hash } });
@@ -88,9 +89,45 @@ export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider
             res.status(500).json({ error: 'No se pudo completar la operación del diario.' });
         }
     };
+    const handleCatalog = action => async (req, res) => {
+        try {
+            res.json(await action(req));
+        } catch (error) {
+            if (error instanceof DiaryError) return res.status(error.status).json({ error: error.message });
+            console.error('Error consultando catálogo nutricional:', error);
+            res.status(500).json({ error: 'No se pudo consultar el catálogo de alimentos.' });
+        }
+    };
     const write = action => handle((req, userId, date) => withCheckinLock(prisma, userId, async tx => {
         await action(tx, req, userId, date, await getDay(tx, userId, date));
         return readDiary(tx, userId, date);
+    }));
+
+    // Rutas de catálogo indexado y paginado (registradas ANTES de /api/diary/:date)
+    app.get('/api/diary/foods', authMiddleware, handleCatalog(req => searchFoodCatalog(prisma, {
+        q: typeof req.query?.q === 'string' ? req.query.q.slice(0, 120) : '',
+        limit: req.query?.limit,
+        offset: req.query?.offset,
+        preparation: typeof req.query?.preparation === 'string' ? req.query.preparation.slice(0, 60) : '',
+        source: typeof req.query?.source === 'string' ? req.query.source.slice(0, 40) : '',
+    })));
+
+    app.get('/api/diary/foods/:foodKey', authMiddleware, handleCatalog(async req => {
+        const food = await getCatalogFoodByKey(prisma, req.params.foodKey);
+        if (!food) throw new DiaryError('Alimento no encontrado en el catálogo.', 404);
+        return food;
+    }));
+
+    app.get('/api/diary/catalog/meta', authMiddleware, handleCatalog(async () => {
+        const grouped = await prisma.foodCatalogItem.groupBy({
+            by: ['source', 'sourceVersion', 'sourceLicense', 'completeness'],
+            _count: { _all: true },
+        });
+        const total = grouped.reduce((sum, row) => sum + row._count._all, 0);
+        return { total, sources: grouped.map(row => ({
+            source: row.source, version: row.sourceVersion, license: row.sourceLicense,
+            completeness: row.completeness, count: row._count._all,
+        })) };
     }));
 
     app.get('/api/diary/:date', authMiddleware, handle((_req, userId, date) =>
@@ -125,7 +162,12 @@ export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider
         await writeCheckin(db, userId, date, { creatineTaken });
     }));
 
-    app.post('/api/diary/:date/photo-analysis', authMiddleware, handle(req => analyzeDiaryPhoto(diaryPhotoProvider, req.body)));
+    app.post('/api/diary/:date/photo-analysis', authMiddleware, handle(async req => {
+        const analyzed = await analyzeDiaryPhoto(diaryPhotoProvider, req.body);
+        if (!analyzed.items.length || !prisma?.foodCatalogItem) return analyzed;
+        const enriched = await resolveScannerMatches(prisma, analyzed.items);
+        return { items: enriched };
+    }));
 
     app.post('/api/diary/:date/barcode', authMiddleware, handle(req => lookupProduct(diaryProductProvider, req.body?.barcode)));
 
@@ -144,7 +186,9 @@ export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider
             return existing;
         }
         if (await tx.diaryMealTemplate.count({ where: { userId } }) >= 100) throw new DiaryError('Puedes guardar hasta 100 recetas o comidas.');
-        return tx.diaryMealTemplate.create({ data: { id, userId, ...snapshotTemplate(input) } });
+        const keys = (input.items ?? []).map(item => item?.foodKey).filter(Boolean);
+        const catalogMap = await loadCatalogMap(tx, keys);
+        return tx.diaryMealTemplate.create({ data: { id, userId, ...snapshotTemplate(input, catalogMap) } });
     })));
 
     app.delete('/api/diary/:date/templates/:id', authMiddleware, handle(async (req, userId) =>
@@ -153,14 +197,27 @@ export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider
     app.post('/api/diary/:date/meal', authMiddleware, write(async (db, req, userId, date, day) => {
         const { requestId, input } = entryRequest(req.body);
         const draft = mealDraft(input);
-        await saveEntries(db, userId, date, day, { requestId, hashInput: draft, count: draft.items.length, snapshots: () => mealSnapshots(draft) });
+        await saveEntries(db, userId, date, day, {
+            requestId,
+            hashInput: draft,
+            count: draft.items.length,
+            snapshots: async () => {
+                const keys = draft.items.map(item => item.foodKey).filter(Boolean);
+                const catalogMap = await loadCatalogMap(db, keys);
+                return mealSnapshots(draft, catalogMap);
+            },
+        });
     }));
 
     app.post('/api/diary/:date/entries', authMiddleware, write(async (db, req, userId, date, day) => {
         const { requestId, input } = entryRequest(req.body);
         const data = diaryEntry(input);
-        await saveEntries(db, userId, date, day, { requestId, hashInput: data, count: 1,
-            snapshots: () => [{ ...data, source: data.source ?? (data.foodKey ? 'catalog' : 'manual') }] });
+        await saveEntries(db, userId, date, day, {
+            requestId,
+            hashInput: data,
+            count: 1,
+            snapshots: () => [{ ...data, source: data.source ?? (data.foodKey ? 'catalog' : 'manual') }],
+        });
     }));
 
     app.put('/api/diary/:date/entries/:entryId/portion', authMiddleware, write(async (db, req, _userId, _date, day) => {
@@ -168,7 +225,21 @@ export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider
         const id = entryId(req);
         const current = day?.entries.find(row => row.id === id);
         if (!current) throw new DiaryError('Alimento no encontrado.', 404);
-        await db.diaryEntry.update({ where: { id: current.id }, data: { grams: grams(req.body?.grams) } });
+        const nextGrams = grams(req.body?.grams);
+        const patch = { grams: nextGrams };
+        if (req.body && Object.hasOwn(req.body, 'portionLabel')) {
+            if (req.body.portionLabel === null) patch.portionLabel = null;
+            else if (typeof req.body.portionLabel === 'string' && req.body.portionLabel.trim() && req.body.portionLabel.length <= 120) {
+                patch.portionLabel = req.body.portionLabel.trim();
+            } else throw new DiaryError('Etiqueta de porción inválida.');
+        }
+        if (req.body && Object.hasOwn(req.body, 'portionQuantity')) {
+            if (req.body.portionQuantity === null) patch.portionQuantity = null;
+            else if (typeof req.body.portionQuantity === 'number' && Number.isFinite(req.body.portionQuantity) && req.body.portionQuantity > 0 && req.body.portionQuantity <= 10000) {
+                patch.portionQuantity = req.body.portionQuantity;
+            } else throw new DiaryError('Cantidad de porción inválida.');
+        }
+        await db.diaryEntry.update({ where: { id: current.id }, data: patch });
     }));
 
     app.delete('/api/diary/:date/entries/:entryId', authMiddleware, write(async (db, req, _userId, _date, day) => {
