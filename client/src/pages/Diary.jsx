@@ -7,13 +7,12 @@ import { civilDayOfWeek, shiftTrainingCivilDate } from '../generated/training';
 import { mexicoCityDateStr } from '../utils/dates';
 import { api } from '../services/api';
 import { DateSheet, DiaryPreferenceSheet, DiarySheet, FoodSheet } from '../features/diary/DiarySheet';
-import { amount, mealGroups, metrics, shortDate, totals, weekday } from '../features/diary/diaryData';
+import { amount, formatBasisUnit, isNutrientMissing, mealGroups, metrics, shortDate, sourceLabels, totals, weekday } from '../features/diary/diaryData';
 import { ActivitySection, DurationSheet } from '../features/diary/ActivitySection';
 import '../features/diary/diary.css';
 
 const weekdayLabels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const sectionIcons = { water: Droplets, notes: NotebookPen, supplements: Pill };
-const sourceLabels = { catalog: 'Catálogo', manual: 'Manual', label: 'Etiqueta', 'open-food-facts': 'Open Food Facts' };
 
 function Macro({ metric: { key, label, unit }, value, goal, compact }) {
     const text = value == null ? '—' : amount(value, key === 'kcal');
@@ -44,9 +43,18 @@ function MealCard({ group, entries, closed, busy, onEdit, onAdd }) {
             {entries.length > 0 && (
                 <ul className="diary-entry-list">
                     {entries.map(item => {
-                        const kcal = amount(totals([item]).kcal, true);
+                        const kcalMissing = isNutrientMissing(item, 'kcal');
+                        const hasPartial = Array.isArray(item.missingNutrients) && item.missingNutrients.length > 0;
+                        const kcal = kcalMissing ? null : amount(totals([item]).kcal, true);
+                        const unit = formatBasisUnit(item);
                         const source = sourceLabels[item.source] ?? (item.foodKey ? sourceLabels.catalog : null);
-                        const details = <><span><strong>{item.name}</strong><small>{amount(item.grams)} g{source ? ` · ${source}` : ''}</small></span><span className="diary-entry-kcal">{kcal} <small>kcal</small></span></>;
+                        const metaParts = [
+                            item.portionLabel ? `${item.portionLabel} (${amount(item.grams)} ${unit})` : `${amount(item.grams)} ${unit}`,
+                            item.preparation,
+                            source,
+                            hasPartial ? 'Parcial' : null,
+                        ].filter(Boolean);
+                        const details = <><span><strong>{item.name}</strong><small>{metaParts.join(' · ')}</small></span><span className="diary-entry-kcal">{kcal == null ? <small>Sin dato</small> : <>{kcal} <small>kcal</small></>}</span></>;
                         return <li key={item.id}>
                             {closed
                                 ? <div className="diary-entry">{details}</div>
@@ -236,6 +244,9 @@ export default function Diary() {
                     <div className="diary-macros">
                         {metrics.slice(1).map(metric => <Macro key={metric.key} metric={metric} value={day.entries.length ? total[metric.key] : null} goal={goals[metric.key]} />)}
                     </div>
+                    {day.entries.some(item => Array.isArray(item.missingNutrients) && item.missingNutrients.length > 0) && (
+                        <p className="diary-partial-note">Algunos registros tienen nutrientes sin dato en su fuente original; se omiten del total sin asumir cero.</p>
+                    )}
                 </section>
 
                 <div className="diary-section-heading"><h2>Comidas</h2><span>{day.closed ? 'Día cerrado' : `${day.entries.length} ${day.entries.length === 1 ? 'registro' : 'registros'}`}</span></div>

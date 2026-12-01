@@ -57,6 +57,7 @@ function scoreCandidate(row, foldedQuery, tokens) {
 
     if (foldedQuery) {
         if (nameFold === foldedQuery) score += 1400;
+        else if (row.isMexicanCurated && aliasFolds.some(a => a === foldedQuery)) score += 1420;
         else if (aliasFolds.some(a => a === foldedQuery)) score += 1250;
         else if (nameFold.startsWith(foldedQuery)) score += 900;
         else if (aliasFolds.some(a => a.startsWith(foldedQuery))) score += 800;
@@ -179,12 +180,23 @@ export async function resolveScannerMatches(prisma, items = []) {
         }
         const completeMatches = result.items.filter(food => food.completeness === 'complete');
         const matches = completeMatches.length ? completeMatches : result.items;
+        const baseFold = foldText(baseQuery);
+        const fullFold = foldText(prep ? `${baseQuery} ${prep}` : baseQuery);
+        const top = matches[0];
+        const exactMatch = Boolean(
+            top && (
+                foldText(top.nameEs) === baseFold ||
+                foldText(top.nameEs) === fullFold ||
+                (top.isMexicanCurated && (top.aliases ?? []).some(alias => {
+                    const a = foldText(alias);
+                    return a === baseFold || a === fullFold;
+                }))
+            )
+        );
         resolved.push({
             ...item,
             matches: matches.slice(0, 5),
-            suggestedFood: matches.length === 1 || (matches.length > 0 && matches[0].isMexicanCurated && foldText(matches[0].nameEs) === foldText(baseQuery))
-                ? matches[0]
-                : null,
+            suggestedFood: matches.length === 1 || exactMatch ? top : null,
         });
     }
     return resolved;

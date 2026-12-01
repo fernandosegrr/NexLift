@@ -3,7 +3,7 @@ import { ArrowLeft, Barcode, BookOpen, ChevronRight, Mic } from 'lucide-react';
 import { useRemoteRead } from '../../app/useRemoteRead';
 import { api } from '../../services/api';
 import { DiarySheet } from './DiaryDialog';
-import { mealGroups, weekday } from './diaryData';
+import { formatBasisUnit, isNutrientMissing, mealGroups, weekday } from './diaryData';
 import { blankManual, draftFromTemplate, draftRow, maximumIngredients, reviewedItems } from './mealDraftData';
 import { MealReview } from './MealReview';
 import { readPhotoDraft, storePhotoDraft } from './photoDraft';
@@ -53,10 +53,22 @@ function BarcodeForm({ date, onAdd }) {
         {error && <p role="alert" className="diary-error">{error}</p>}
         {result?.match && <div className="diary-product">
             <strong>{result.match.name}</strong>
-            <p>{result.match.kcal} kcal por {result.match.baseGrams} g · Datos de <a href={`https://world.openfoodfacts.org/product/${result.barcode}`} target="_blank" rel="noreferrer">Open Food Facts</a></p>
+            <p>
+                {isNutrientMissing(result.match, 'kcal') ? 'Kcal sin dato' : `${result.match.kcal} kcal`} por {result.match.baseGrams} {formatBasisUnit(result.match)}
+                {result.match.portionLabel ? ` · ${result.match.portionLabel}` : ''}
+                {' · '}Datos de <a href={`https://world.openfoodfacts.org/product/${result.barcode}`} target="_blank" rel="noreferrer">Open Food Facts</a> (ODbL)
+            </p>
+            {result.match.missingNutrients?.length > 0 && (
+                <p className="diary-warn-note" role="status">Algunos nutrientes no están declarados en Open Food Facts y quedan como sin dato.</p>
+            )}
             <button type="button" className="diary-back" onClick={() => {
-                const { name, ...saved } = result.match;
-                onAdd([draftRow({ name, grams: saved.baseGrams, saved })]);
+                const { name, portionGrams, ...saved } = result.match;
+                onAdd([draftRow({
+                    name,
+                    grams: portionGrams ?? saved.baseGrams,
+                    unit: saved.basisUnit === 'ml' ? 'ml' : 'g',
+                    saved,
+                })]);
             }}>Revisar producto <ChevronRight size={17} aria-hidden /></button>
         </div>}
         {result && !result.match && <p className="diary-photo-hint" role="status">Sin coincidencia nutricional utilizable. Puedes capturar la etiqueta.</p>}

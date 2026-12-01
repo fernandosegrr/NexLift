@@ -1,8 +1,8 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUpRight, Barcode, BookOpen, CalendarDays, Camera, ChevronRight, Images, ListPlus, Mic, PencilLine, Search, Trash2 } from 'lucide-react';
+import { api } from '../../services/api';
 import { DiarySheet } from './DiaryDialog';
-import { amount, mealGroups, metrics, sectionLabels, totals } from './diaryData';
-import { findDiaryFoods, foodCatalogSource } from '../../generated/diaryCatalog';
+import { amount, formatBasisUnit, formatEntryMetric, isNutrientMissing, mealGroups, metrics, preparationFilters, sectionLabels, sourceLabels } from './diaryData';
 import { readPhotoDraft } from './photoDraft';
 
 export { DiarySheet } from './DiaryDialog';
@@ -15,6 +15,7 @@ const quickMethods = [
 ];
 
 const initialFood = { name: '', grams: '', kcal: '', protein: '', carbs: '', fat: '' };
+const PAGE_SIZE = 20;
 
 function MealSelect({ meal, onChange }) {
     return <label>Comida<select value={meal} onChange={e => onChange(e.target.value)}>
@@ -22,15 +23,26 @@ function MealSelect({ meal, onChange }) {
     </select></label>;
 }
 
-function Quantity({ value, onChange }) {
-    return <label>Porción en gramos<input type="number" inputMode="decimal" min=".1" max="10000" step="any" value={value} onChange={e => onChange(e.target.value)} required /></label>;
+function Quantity({ value, onChange, unit = 'g' }) {
+    const label = unit === 'ml' ? 'Porción en mililitros (ml)' : 'Porción en gramos (g)';
+    return <label>{label}<input type="number" inputMode="decimal" min=".1" max="10000" step="any" value={value} onChange={e => onChange(e.target.value)} required /></label>;
+}
+
+function formatPortionLabel(portion, count) {
+    if (!portion?.label) return null;
+    if (count === 1) return portion.label;
+    return `${count} × ${portion.label}`;
 }
 
 export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onClose, onWrite }) {
     const [mode, setMode] = useState(editing ? 'edit' : 'choice');
     const [meal, setMeal] = useState(initialMeal);
     const [query, setQuery] = useState('');
+    const [prepFilter, setPrepFilter] = useState('');
+    const [searchState, setSearchState] = useState({ items: [], total: 0, hasMore: false, loading: false, loadingMore: false, error: '' });
     const [picked, setPicked] = useState(editing ?? null);
+    const [selectedPortionIdx, setSelectedPortionIdx] = useState(-1);
+    const [portionCount, setPortionCount] = useState('1');
     const [form, setForm] = useState({ ...initialFood, grams: editing?.grams ?? '' });
     const [requestId, setRequestId] = useState('');
     const [error, setError] = useState('');
@@ -41,9 +53,58 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
     const [cameraHint, setCameraHint] = useState(false);
     const gallery = useRef(null);
     const camera = useRef(null);
+    const searchAbort = useRef(null);
     const draftKey = ownerId ? `nexlift_diary_photo_v1:${ownerId}:${date}:${initialMeal}` : '';
     const quickKey = ownerId ? `nexlift_diary_quick_v1:${ownerId}:${date}:${initialMeal}` : '';
-    const results = mode === 'search' ? findDiaryFoods(query) : [];
+
+    useEffect(() => {
+        if (mode !== 'search') return undefined;
+        let active = true;
+        const delay = query.trim() ? 180 : 0;
+        const timer = setTimeout(async () => {
+            searchAbort.current?.abort();
+            const controller = new AbortController();
+            searchAbort.current = controller;
+            setSearchState(prev => ({ ...prev, loading: true, error: '' }));
+            try {
+                const res = await api.searchFoods({ q: query.trim(), preparation: prepFilter, limit: PAGE_SIZE, offset: 0, signal: controller.signal });
+                if (!active || controller.signal.aborted) return;
+                setSearchState({ items: res.items ?? [], total: res.total ?? 0, hasMore: Boolean(res.hasMore), loading: false, loadingMore: false, error: '' });
+            } catch (failure) {
+                if (!active || controller.signal.aborted) return;
+                setSearchState(prev => ({ ...prev, loading: false, loadingMore: false, error: failure.message || 'No se pudo consultar el catálogo.' }));
+            }
+        }, delay);
+        return () => {
+            active = false;
+            clearTimeout(timer);
+            searchAbort.current?.abort();
+        };
+    }, [mode, query, prepFilter]);
+
+    const loadMore = async () => {
+        if (searchState.loadingMore || !searchState.hasMore) return;
+        setSearchState(prev => ({ ...prev, loadingMore: true, error: '' }));
+        try {
+            const res = await api.searchFoods({
+                q: query.trim(),
+                preparation: prepFilter,
+                limit: PAGE_SIZE,
+                offset: searchState.items.length,
+            });
+            setSearchState(prev => ({
+                items: [...prev.items, ...(res.items ?? [])],
+                total: res.total ?? prev.total,
+                hasMore: Boolean(res.hasMore),
+                loading: false,
+                loadingMore: false,
+                error: '',
+            }));
+        } catch (failure) {
+            setSearchState(prev => ({ ...prev, loadingMore: false, error: failure.message || 'No se pudieron cargar más resultados.' }));
+        }
+    };
+
     const selectPhoto = event => {
         const file = event.target.files?.[0];
         event.target.value = '';
@@ -51,29 +112,75 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
         setCameraHint(false);
         setPhoto({ file });
     };
-    const formField = (name, value) => setForm(previous => ({ ...previous, [name]: value }));
+    const formField = (name, value) => {
+        if (name === 'grams') setSelectedPortionIdx(-1);
+        setForm(previous => ({ ...previous, [name]: value }));
+    };
     const pick = food => {
+        const portions = Array.isArray(food.portions) ? food.portions : [];
+        const firstPortion = portions[0];
+        const defaultAmount = firstPortion
+            ? (food.basisUnit === 'ml' ? (firstPortion.ml ?? firstPortion.basisAmount ?? firstPortion.grams) : (firstPortion.basisAmount ?? firstPortion.grams))
+            : (food.baseGrams ?? food.basisAmount ?? 100);
         setPicked(food);
+        setSelectedPortionIdx(firstPortion ? 0 : -1);
+        setPortionCount('1');
         setMode('portion');
-        setForm({ ...initialFood, grams: food.baseGrams });
+        setForm({ ...initialFood, grams: String(Math.round(Number(defaultAmount) * 10) / 10) });
+    };
+    const applyPortion = (idx, nextCount = portionCount) => {
+        setSelectedPortionIdx(idx);
+        const p = picked?.portions?.[idx];
+        if (!p) return;
+        const unitAmount = picked.basisUnit === 'ml' ? (p.ml ?? p.basisAmount ?? p.grams) : (p.basisAmount ?? p.grams);
+        const mult = Number(nextCount);
+        if (Number.isFinite(mult) && mult > 0) {
+            setForm(previous => ({ ...previous, grams: String(Math.round(unitAmount * mult * 10) / 10) }));
+        }
     };
     const choose = next => { setMode(next); setError(''); setRequestId(crypto.randomUUID()); };
     const mealLabel = mealGroups.find(group => group.id === meal)?.label;
+
     const submit = async event => {
         event.preventDefault();
         setError('');
         const grams = Number(form.grams);
         try {
             if (editing) {
-                await onWrite(`/entries/${editing.id}/portion`, { grams });
+                await onWrite(`/entries/${editing.id}/portion`, { grams, portionLabel: null, portionQuantity: null });
             } else {
                 if (mode === 'manual' && !form.name.trim()) { setError('Escribe el nombre del alimento.'); return; }
                 const id = requestId || crypto.randomUUID();
                 setRequestId(id);
                 setAttempted(true);
-                const snapshot = picked
-                    ? { name: picked.name, foodKey: picked.foodKey, baseGrams: picked.baseGrams, ...Object.fromEntries(metrics.map(({ key }) => [key, picked[key]])) }
-                    : { name: form.name, baseGrams: grams, ...Object.fromEntries(metrics.map(({ key }) => [key, Number(form[key])])) };
+                let snapshot;
+                if (picked) {
+                    const activePortion = selectedPortionIdx >= 0 ? picked.portions?.[selectedPortionIdx] : null;
+                    const qtyNum = Number(portionCount);
+                    const missing = Array.isArray(picked.missingNutrients) ? picked.missingNutrients : [];
+                    snapshot = {
+                        name: picked.name,
+                        foodKey: picked.foodKey,
+                        baseGrams: picked.baseGrams ?? picked.basisAmount ?? 100,
+                        basisUnit: picked.basisUnit ?? 'g',
+                        source: picked.source ?? 'catalog',
+                        ...(picked.sourceVersion ? { sourceVersion: picked.sourceVersion } : {}),
+                        ...(picked.externalId ? { externalId: picked.externalId } : {}),
+                        ...(picked.preparation ? { preparation: picked.preparation } : {}),
+                        ...(activePortion && Number.isFinite(qtyNum) && qtyNum > 0
+                            ? { portionLabel: formatPortionLabel(activePortion, qtyNum), portionQuantity: qtyNum }
+                            : {}),
+                        ...(missing.length ? { missingNutrients: missing } : {}),
+                        ...Object.fromEntries(metrics.map(({ key }) => [key, isNutrientMissing(picked, key) ? 0 : Number(picked[key])])),
+                    };
+                } else {
+                    snapshot = {
+                        name: form.name,
+                        baseGrams: grams,
+                        source: 'manual',
+                        ...Object.fromEntries(metrics.map(({ key }) => [key, Number(form[key])])),
+                    };
+                }
                 await onWrite('/entries', { ...snapshot, grams, meal, requestId: id }, 'POST');
             }
             onClose();
@@ -97,6 +204,11 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
                 onWrite={onWrite} onClose={onClose} onBack={() => setQuick(null)} />}
     </Suspense>;
 
+    const activeUnit = formatBasisUnit(picked);
+    const missingNames = picked
+        ? metrics.filter(({ key }) => isNutrientMissing(picked, key)).map(({ label }) => label.toLowerCase())
+        : [];
+
     return (
         <DiarySheet title={title} subtitle={editing ? editing.name : mealLabel} busy={busy} onClose={onClose}>
             {mode === 'choice' ? (
@@ -119,7 +231,7 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
                         <button className="diary-hero-tile" type="button" onClick={() => choose('search')}>
                             <span className="diary-hero-tile-icon"><Search size={22} aria-hidden /></span>
                             <strong>Buscar alimentos</strong>
-                            <small>Catálogo</small>
+                            <small>Catálogo MX</small>
                         </button>
                         <button className="diary-hero-tile" type="button" onClick={() => { setPicked(null); setForm(initialFood); choose('manual'); }}>
                             <span className="diary-hero-tile-icon"><PencilLine size={22} aria-hidden /></span>
@@ -144,25 +256,107 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
             ) : mode === 'search' ? (
                 <div className="diary-form">
                     <button className="diary-back" type="button" onClick={() => setMode('choice')}><ArrowLeft size={17} aria-hidden /> Registro</button>
-                    <label>Alimento<input type="search" value={query} placeholder="Ej. pollo, arroz o plátano" onChange={e => setQuery(e.target.value)} /></label>
-                    <div className="diary-results">
-                        {results.slice(0, 12).map(food => (
-                            <button type="button" key={food.foodKey} onClick={() => pick(food)}>
-                                <span>{food.name}</span><small>{amount(food.kcal)} kcal / 100 g</small>
-                                <ChevronRight size={16} aria-hidden />
+                    <label>Alimento
+                        <input type="search" value={query} placeholder="Ej. tortilla de maíz, bolillo, frijoles, pechuga" onChange={e => setQuery(e.target.value)} />
+                    </label>
+                    <div className="diary-prep-chips" role="group" aria-label="Filtrar por preparación">
+                        {preparationFilters.map(filter => (
+                            <button
+                                key={filter.id || 'all'}
+                                type="button"
+                                aria-pressed={prepFilter === filter.id}
+                                className="diary-chip"
+                                onClick={() => setPrepFilter(filter.id)}
+                            >
+                                {filter.label}
                             </button>
                         ))}
-                        {!results.length && <p role="status">Sin resultados. Puedes ingresar el alimento manualmente.</p>}
                     </div>
-                    <button className="diary-back" type="button" onClick={() => { setPicked(null); setForm(initialFood); choose('manual'); }}>Usar captura manual <ArrowUpRight size={16} aria-hidden /></button>
-                    <a href={foodCatalogSource} className="diary-source" target="_blank" rel="noreferrer">Canadian Nutrient File · Health Canada, 2015</a>
+                    {searchState.error && <p className="diary-error" role="alert">{searchState.error}</p>}
+                    <div className="diary-results" aria-busy={searchState.loading}>
+                        {searchState.loading && !searchState.items.length && <p role="status">Buscando en el catálogo…</p>}
+                        {searchState.items.map(food => {
+                            const unit = formatBasisUnit(food);
+                            const kcalText = isNutrientMissing(food, 'kcal')
+                                ? `Kcal sin dato · / ${amount(food.baseGrams)} ${unit}`
+                                : `${amount(food.kcal)} kcal / ${amount(food.baseGrams)} ${unit}`;
+                            const src = sourceLabels[food.source] ?? food.sourceLabel ?? food.source;
+                            return (
+                                <button type="button" key={food.foodKey} className="diary-result-row" onClick={() => pick(food)}>
+                                    <span className="diary-result-main">
+                                        <strong>{food.name}</strong>
+                                        <span className="diary-result-meta">
+                                            {food.preparation && <span className="diary-badge">{food.preparation[0].toUpperCase() + food.preparation.slice(1)}</span>}
+                                            <span className="diary-badge">{amount(food.baseGrams)} {unit}</span>
+                                            <span className="diary-badge diary-badge--source">{src}</span>
+                                            {food.completeness === 'partial' && <span className="diary-badge diary-badge--warn">Parcial</span>}
+                                        </span>
+                                        <small>{kcalText}</small>
+                                    </span>
+                                    <ChevronRight size={16} aria-hidden />
+                                </button>
+                            );
+                        })}
+                        {!searchState.loading && !searchState.items.length && (
+                            <p role="status" className="diary-photo-hint">
+                                Sin coincidencia confiable en el catálogo. Puedes ingresarlo manualmente o armarlo como receta con cantidades explícitas.
+                            </p>
+                        )}
+                    </div>
+                    {searchState.hasMore && (
+                        <button type="button" className="diary-back" disabled={searchState.loadingMore} onClick={() => void loadMore()}>
+                            {searchState.loadingMore ? 'Cargando más…' : `Cargar más resultados (${searchState.items.length} de ${searchState.total})`}
+                        </button>
+                    )}
+                    <div className="diary-source-actions">
+                        <button className="diary-back" type="button" onClick={() => { setPicked(null); setForm({ ...initialFood, name: query.trim() }); choose('manual'); }}>
+                            Usar captura manual <ArrowUpRight size={16} aria-hidden />
+                        </button>
+                        <button className="diary-back" type="button" onClick={() => setQuick('saved')}>
+                            Recetas y comidas
+                        </button>
+                    </div>
+                    <a href="https://fdc.nal.usda.gov/download-datasets/" className="diary-source" target="_blank" rel="noreferrer">
+                        USDA FoodData Central (CC0 1.0) · Canadian Nutrient File 2015
+                    </a>
                 </div>
             ) : (
                 <form className="diary-form" onSubmit={submit}>
                     <fieldset disabled={busy || deleting || (attempted && !editing)} className="diary-form">
                         {!editing && <MealSelect meal={meal} onChange={setMeal} />}
                         {mode === 'manual' && <label>Nombre del alimento<input required maxLength={120} value={form.name} onChange={e => formField('name', e.target.value)} /></label>}
-                        <Quantity value={form.grams} onChange={value => formField('grams', value)} />
+                        {mode === 'portion' && picked?.portions?.length > 0 && (
+                            <div className="diary-portions">
+                                <span className="diary-portions-label">Porciones verificables</span>
+                                <div className="diary-prep-chips" role="group" aria-label="Porciones verificables del alimento">
+                                    {picked.portions.map((portion, idx) => (
+                                        <button
+                                            key={`${portion.label}-${idx}`}
+                                            type="button"
+                                            className="diary-chip"
+                                            aria-pressed={selectedPortionIdx === idx}
+                                            onClick={() => applyPortion(idx, portionCount || '1')}
+                                        >
+                                            {portion.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                {selectedPortionIdx >= 0 && (
+                                    <label>Número de porciones
+                                        <input
+                                            type="number"
+                                            inputMode="decimal"
+                                            min=".25"
+                                            max="50"
+                                            step="any"
+                                            value={portionCount}
+                                            onChange={e => { setPortionCount(e.target.value); applyPortion(selectedPortionIdx, e.target.value); }}
+                                        />
+                                    </label>
+                                )}
+                            </div>
+                        )}
+                        <Quantity value={form.grams} unit={activeUnit} onChange={value => formField('grams', value)} />
                         {mode === 'manual' ? (
                             <div className="diary-fields-grid">
                                 {metrics.map(({ key, label, unit }) => (
@@ -174,8 +368,30 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
                             </div>
                         ) : (
                             <div className="diary-food-preview">
-                                {!editing && <strong>{picked.name}</strong>}
-                                <p>{metrics.map(({ key, unit, label }) => `${key === 'kcal' ? '' : label + ' '}${amount(totals([{ ...picked, grams: Number(form.grams) }])[key], key === 'kcal')} ${unit}`).join(' · ')}</p>
+                                {!editing && (
+                                    <div className="diary-food-preview-head">
+                                        <strong>{picked.name}</strong>
+                                        <span className="diary-result-meta">
+                                            {picked.preparation && <span className="diary-badge">{picked.preparation[0].toUpperCase() + picked.preparation.slice(1)}</span>}
+                                            <span className="diary-badge">Base {amount(picked.baseGrams ?? picked.basisAmount ?? 100)} {activeUnit}</span>
+                                            {picked.source && <span className="diary-badge diary-badge--source">{sourceLabels[picked.source] ?? picked.source}</span>}
+                                        </span>
+                                    </div>
+                                )}
+                                <p>{metrics.map(({ key, label }) => `${key === 'kcal' ? '' : `${label} `}${formatEntryMetric(picked, key, Number(form.grams))}`).join(' · ')}</p>
+                                {missingNames.length > 0 && (
+                                    <p className="diary-warn-note" role="status">
+                                        Dato incompleto en la fuente ({missingNames.join(', ')} sin reportar). No se sustituye por cero.
+                                    </p>
+                                )}
+                                {picked?.referenceNote && <p className="diary-photo-hint">{picked.referenceNote}</p>}
+                                {picked?.sourceUrl && (
+                                    <a href={picked.sourceUrl} className="diary-source" target="_blank" rel="noreferrer">
+                                        Fuente: {picked.sourceLabel ?? sourceLabels[picked.source] ?? picked.source}
+                                        {picked.sourceVersion ? ` (${picked.sourceVersion})` : ''}
+                                        {picked.externalId ? ` · ID ${picked.externalId}` : ''}
+                                    </a>
+                                )}
                             </div>
                         )}
                     </fieldset>

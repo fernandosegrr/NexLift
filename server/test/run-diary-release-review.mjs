@@ -95,11 +95,12 @@ async function stageHistoricalJob({ diary }) {
         if (!excludedMigrations.includes(name)) await cp(path.join(source, 'migrations', name), path.join(migrations, name), { recursive: true });
     }
     const current = await readFile(path.join(source, 'schema.prisma'), 'utf8');
-    const oldFields = /^ {2}(?:diaryMealTemplates|durationMin Float\?|source +String\?|barcode +String\?|energyProfile Json\?|basisUnit +String|portionLabel +String\?|portionQuantity +Float\?|preparation +String\?|sourceVersion +String\?|externalId +String\?|missingNutrients +String\[\])[^\r\n]*\r?\n/gm;
-    assert.equal([...current.matchAll(oldFields)].length, 12, 'Unexpected Phase 3 / Catalog fields in schema');
-    const staged = current.replace(oldFields, '')
+    const withoutNewModels = current
         .replace(/\r?\nmodel DiaryMealTemplate \{[\s\S]*?\r?\n\}\r?\n/, '\n')
         .replace(/\r?\nmodel FoodCatalogItem \{[\s\S]*?\r?\n\}\r?\n/, '\n');
+    const oldFields = /^ {2}(?:diaryMealTemplates|durationMin Float\?|source +String\?|barcode +String\?|energyProfile Json\?|basisUnit +String\?|portionLabel +String\?|portionQuantity +Float\?|preparation +String\?|sourceVersion +String\?|externalId +String\?|missingNutrients +String\[\])[^\r\n]*\r?\n/gm;
+    assert.equal([...withoutNewModels.matchAll(oldFields)].length, 12, 'Unexpected Phase 3 / Catalog fields in schema');
+    const staged = withoutNewModels.replace(oldFields, '');
     assert(!staged.includes('DiaryMealTemplate'));
     assert(!staged.includes('FoodCatalogItem'));
     const historical = diary ? staged : staged

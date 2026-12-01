@@ -14,6 +14,7 @@ import { historyClient } from '../src/services/historyPersistence.js';
 import { mexicoCityDayBounds, dayOfWeekFromDateStr } from '../src/logic.js';
 import { createExpressApp } from '../src/app/createExpressApp.js';
 import { createRuntime } from '../src/app/runtime.js';
+import { importFoodCatalog } from '../src/modules/diary/catalog/importer.js';
 import { fakeProviders, unavailable } from './fixtures/phase7-providers.js';
 import { createBrowserProcesses, waitForState } from './fixtures/browser-process.mjs';
 
@@ -80,6 +81,8 @@ try {
     console.log('PostgreSQL desechable preparado. Migraciones:', (await readdir(path.join(root, 'prisma/migrations'))).length - 1);
     run(process.execPath, [path.join(serverDir, 'node_modules/prisma/build/index.js'), 'migrate', 'deploy', '--schema', 'prisma/schema.prisma'], { env: { ...env, DATABASE_URL: url } });
     db = new PrismaClient({ datasources: { db: { url } } });
+    const catalogImport = await importFoodCatalog(db);
+    assert(catalogImport.finalCount >= 8200, 'Catálogo nutricional debe importarse en base desechable');
     const user = await db.user.create({ data: { username: 'alex', email: 'alex@synthetic.invalid',
         passwordHash: 'synthetic', firstName: 'Alex', lastName: 'Rivera' } });
     const { dateStr: date, start } = mexicoCityDayBounds();
@@ -168,7 +171,7 @@ try {
         await evaluate('new Promise(resolve => setTimeout(resolve, 400))');
         assert(requests.some(url => /\/assets\/Dashboard-/.test(url)));
         assert(!requests.some(url => /\/diary|PhotoMealSheet|QuickMealSheet|BarcodeCamera|NutritionTrends|\/assets\/(?:Diary|Progress|recharts)-|barcode-decoder/i.test(new URL(url).pathname)),
-            'Inicio no carga Diario, el escáner, los códigos ni las gráficas');
+            'Inicio no carga Diario, el catálogo, el escáner, los códigos ni las gráficas');
         const driver = { origin, db, date, user, other, token, visit, evaluate, wait, has, see, shot, send, nextEvent, requests };
         if (photoMode) {
             assert.equal(mock.calls, 0);

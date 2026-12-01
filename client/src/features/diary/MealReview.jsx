@@ -1,42 +1,127 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
-import { findDiaryFoods } from '../../generated/diaryCatalog';
-import { amount, mealGroups, metrics, totals } from './diaryData';
-import { blankManual, catalog, draftRow, maximumIngredients, nutritionSnapshot, reviewedItems, rowWeight, sourceLabels, units } from './mealDraftData';
+import { api } from '../../services/api';
+import { amount, formatBasisUnit, isNutrientMissing, mealGroups, metrics, totals } from './diaryData';
+import { blankManual, draftRow, maximumIngredients, nutritionSnapshot, reviewedItems, rowWeight, sourceLabels, units } from './mealDraftData';
 
 function IngredientSource({ row, onChange }) {
     const [search, setSearch] = useState(row.name);
     const [open, setOpen] = useState(false);
-    const picked = catalog.get(row.foodKey);
+    const [results, setResults] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [searchError, setSearchError] = useState('');
+    const [fetchedAuto, setFetchedAuto] = useState({ term: '', items: [] });
+    const abortRef = useRef(null);
+
+    const picked = row.catalogFood;
     const saved = row.saved;
-    const choices = !picked && !saved && !row.manual && row.name.trim() ? findDiaryFoods(row.name) : [];
-    const pick = food => { onChange({ foodKey: food.foodKey, manual: null, saved: null }); setOpen(false); };
+    const term = row.name?.trim() || '';
+    const hasRowCandidates = Array.isArray(row.candidates) && row.candidates.length > 0;
+
+    // Si llega una fila dictada o escrita con nombre pero sin candidatos resueltos, sugerir vía backend
+    useEffect(() => {
+        if (picked || saved || row.manual || open || hasRowCandidates) return undefined;
+        if (term.length < 2) return undefined;
+        let active = true;
+        const timer = setTimeout(async () => {
+            try {
+                const res = await api.searchFoods({ q: term, limit: 5 });
+                if (active) setFetchedAuto({ term, items: res.items ?? [] });
+            } catch {
+                if (active) setFetchedAuto({ term, items: [] });
+            }
+        }, 220);
+        return () => { active = false; clearTimeout(timer); };
+    }, [picked, saved, row.manual, term, hasRowCandidates, open]);
+
+    // Búsqueda paginada en el catálogo cuando el usuario abre «Buscar en catálogo»
+    useEffect(() => {
+        if (!open) return undefined;
+        let active = true;
+        const timer = setTimeout(async () => {
+            abortRef.current?.abort();
+            const controller = new AbortController();
+            abortRef.current = controller;
+            setLoading(true);
+            setSearchError('');
+            try {
+                const res = await api.searchFoods({ q: search.trim(), limit: 12, signal: controller.signal });
+                if (active && !controller.signal.aborted) {
+                    setResults(res.items ?? []);
+                    setLoading(false);
+                }
+            } catch (failure) {
+                if (active && !controller.signal.aborted) {
+                    setSearchError(failure.message || 'No se pudo buscar en el catálogo.');
+                    setLoading(false);
+                }
+            }
+        }, search.trim() ? 180 : 0);
+        return () => {
+            active = false;
+            clearTimeout(timer);
+            abortRef.current?.abort();
+        };
+    }, [open, search]);
+
+    const pick = food => {
+        onChange({
+            foodKey: food.foodKey,
+            catalogFood: food,
+            preparation: food.preparation || row.preparation,
+            unit: food.basisUnit === 'ml' && row.unit === 'g' ? 'ml' : row.unit,
+            manual: null,
+            saved: null,
+        });
+        setOpen(false);
+    };
+
+    const autoChoices = hasRowCandidates ? row.candidates : (fetchedAuto.term === term ? fetchedAuto.items : []);
+    const choices = !picked && !saved && !row.manual ? autoChoices : [];
     return (
         <div className="diary-ingredient-source">
-            {picked && <p>Catálogo · {picked.name}</p>}
-            {saved && <p>{sourceLabels[saved.source] ?? (saved.foodKey ? "Catálogo" : "Valores guardados")}{saved.barcode ? " · " + saved.barcode : ""}</p>}
+            {picked && (
+                <p>
+                    {sourceLabels[picked.source] ?? 'Catálogo'} · {picked.name}
+                    {picked.preparation ? ` (${picked.preparation})` : ''}
+                    {picked.completeness === 'partial' ? ' · Datos parciales' : ''}
+                </p>
+            )}
+            {saved && <p>{sourceLabels[saved.source] ?? (saved.foodKey ? 'Catálogo' : 'Valores guardados')}{saved.barcode ? ` · ${saved.barcode}` : ''}</p>}
             {!picked && !saved && !row.manual && (
                 <p>{choices.length > 1 ? 'Varias coincidencias. Elige la que corresponda.' : choices.length === 1 ? 'Elige la coincidencia.' : 'Sin coincidencia en el catálogo.'}</p>
             )}
             {!open && choices.slice(0, 5).map(food => (
-                <button key={food.foodKey} type="button" className="diary-source-row" onClick={() => pick(food)}>{food.name}</button>
+                <button key={food.foodKey} type="button" className="diary-source-row" onClick={() => pick(food)}>
+                    {food.name}{food.preparation ? ` · ${food.preparation}` : ''}
+                </button>
             ))}
             <div className="diary-source-actions">
                 <button type="button" className="diary-back" onClick={() => { setOpen(!open); if (!open) setSearch(row.name); }}>
                     {open ? 'Cerrar búsqueda' : picked || saved || row.manual ? 'Cambiar catálogo' : 'Buscar en catálogo'}
                 </button>
                 {!row.manual && <button type="button" className="diary-back" onClick={() => {
-                    const manual = saved ? { ...blankManual, ...Object.fromEntries(['baseGrams', ...metrics.map(metric => metric.key)].map(key => [key, saved[key]])),
-                        source: saved.source === 'open-food-facts' || saved.source === 'label' ? 'label' : 'manual', barcode: saved.barcode } : blankManual;
-                    onChange({ foodKey: '', manual, saved: null }); setOpen(false);
+                    const manual = saved ? {
+                        ...blankManual,
+                        ...Object.fromEntries(['baseGrams', ...metrics.map(metric => metric.key)].map(key => [key, saved[key]])),
+                        source: saved.source === 'open-food-facts' || saved.source === 'label' ? 'label' : 'manual',
+                        barcode: saved.barcode,
+                    } : blankManual;
+                    onChange({ foodKey: '', catalogFood: null, manual, saved: null });
+                    setOpen(false);
                 }}>{saved?.barcode ? 'Corregir con etiqueta' : 'Etiqueta o manual'}</button>}
             </div>
             {open && <div className="diary-form">
                 <label>Buscar coincidencia<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
-                {findDiaryFoods(search).slice(0, 10).map(food => (
-                    <button key={food.foodKey} type="button" className="diary-source-row" onClick={() => pick(food)}>{food.name}</button>
+                {loading && <p role="status">Buscando…</p>}
+                {searchError && <p role="alert" className="diary-error">{searchError}</p>}
+                {!loading && results.map(food => (
+                    <button key={food.foodKey} type="button" className="diary-source-row" onClick={() => pick(food)}>
+                        {food.name}{food.preparation ? ` · ${food.preparation}` : ''}
+                        {food.kcal != null ? ` (${amount(food.kcal)} kcal/${amount(food.baseGrams)} ${formatBasisUnit(food)})` : ' (Parcial)'}
+                    </button>
                 ))}
-                {!findDiaryFoods(search).length && <p>Sin resultados para esta búsqueda.</p>}
+                {!loading && !results.length && !searchError && <p>Sin resultados para esta búsqueda.</p>}
             </div>}
             {row.manual && <div className="diary-form diary-ingredient-manual">
                 <label>Fuente de los valores<select value={row.manual.source ?? 'manual'}
@@ -62,9 +147,10 @@ function Ingredient({ row, index, onChange, onRemove }) {
     const weight = rowWeight(row);
     const current = nutritionSnapshot(row);
     const label = row.name.trim() || `ingrediente ${index + 1}`;
+    const isLiquidDirect = row.unit === 'ml' && (row.catalogFood?.basisUnit === 'ml' || row.saved?.basisUnit === 'ml');
     const changeUnit = unit => {
         const fixed = units[unit][1];
-        onChange({ unit, unitGrams: fixed ? '' : row.unitGrams, quantity: fixed && weight > 0 ? String(Number((weight / fixed).toPrecision(8))) : row.quantity });
+        onChange({ unit, unitGrams: fixed || (unit === 'ml' && (row.catalogFood?.basisUnit === 'ml' || row.saved?.basisUnit === 'ml')) ? '' : row.unitGrams, quantity: fixed && weight > 0 ? String(Number((weight / fixed).toPrecision(8))) : row.quantity });
     };
     return (
         <section className="diary-ingredient" aria-label={label}>
@@ -75,7 +161,7 @@ function Ingredient({ row, index, onChange, onRemove }) {
                 </label>
                 <button className="diary-icon" type="button" onClick={onRemove} aria-label={`Quitar ${label}`}><Trash2 size={18} aria-hidden /></button>
             </div>
-            {row.preparation && <p className="diary-ingredient-preparation">Preparación estimada · {row.preparation}</p>}
+            {row.preparation && <p className="diary-ingredient-preparation">Preparación · {row.preparation}</p>}
             <div className="diary-fields-grid">
                 <label>Cantidad<input type="number" inputMode="decimal" min=".0001" max="10000" step="any" required value={row.quantity}
                     onChange={e => onChange({ quantity: e.target.value })} /></label>
@@ -83,12 +169,16 @@ function Ingredient({ row, index, onChange, onRemove }) {
                     {Object.entries(units).map(([key, [unitLabel]]) => <option key={key} value={key}>{unitLabel}</option>)}
                 </select></label>
             </div>
-            {!units[row.unit][1] && (
+            {!units[row.unit][1] && !isLiquidDirect && (
                 <label>Peso por unidad (g)<input type="number" inputMode="decimal" min=".1" max="10000" step="any" required value={row.unitGrams}
                     onChange={e => onChange({ unitGrams: e.target.value })} /></label>
             )}
             <IngredientSource row={row} onChange={onChange} />
-            {current && <p className="diary-ingredient-preparation">{amount(current.grams)} g · {amount(totals([current]).kcal, true)} kcal</p>}
+            {current && (
+                <p className="diary-ingredient-preparation">
+                    {amount(current.grams)} {formatBasisUnit(current)} · {isNutrientMissing(current, 'kcal') ? 'Kcal sin dato' : `${amount(totals([current]).kcal, true)} kcal`}
+                </p>
+            )}
         </section>
     );
 }

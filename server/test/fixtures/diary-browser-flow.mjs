@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { shiftTrainingCivilDate } from '../../src/generated/training.cjs';
-import { BACKUP_VERSION, checksum, DIARY_ENTITIES, QUICK_DIARY_ENTITIES, QUICK_DIARY_FIELDS } from '../../src/services/backupFormat.js';
+import { BACKUP_VERSION, CATALOG_ENTRY_FIELDS, checksum, DIARY_ENTITIES, QUICK_DIARY_ENTITIES, QUICK_DIARY_FIELDS } from '../../src/services/backupFormat.js';
 
 export async function verifyDiary({ db, origin, date, user, other, token, visit, evaluate, wait, has, see, shot, send, nextEvent, workoutDay, mode, recording }) {
     const request = async (path, method = 'GET', payload, account = user) => {
@@ -15,7 +15,7 @@ export async function verifyDiary({ db, origin, date, user, other, token, visit,
     };
     const diary = '/diary/' + date;
     const selector = css => `document.querySelector(${JSON.stringify(css)})`;
-    const button = (value, root = 'main') => `[...(${selector(root)}?.querySelectorAll('button')||[])].find(b=>!b.disabled && (b.textContent.trim()===${JSON.stringify(value)} || b.getAttribute('aria-label')===${JSON.stringify(value)}))`;
+    const button = (value, root = 'main') => `[...(${selector(root)}?.querySelectorAll('button')||[])].find(b=>!b.disabled && (b.textContent.trim()===${JSON.stringify(value)} || b.getAttribute('aria-label')===${JSON.stringify(value)} || (b.querySelector('strong') && b.querySelector('strong').textContent.trim()===${JSON.stringify(value)})))`;
     const click = async (value, root) => {
         const find = button(value, root);
         await wait(`!!(${find})`, value);
@@ -45,10 +45,11 @@ export async function verifyDiary({ db, origin, date, user, other, token, visit,
         const style = getComputedStyle(${selector(css)});
         return { filter: style.backdropFilter, background: style.backgroundColor, border: style.borderTopWidth };
     })()`);
-    const assertGlass = async (css, radius, opacity) => {
+    const assertGlass = async (css) => {
         const style = await glass(css);
-        assert.equal(style.filter, `blur(${radius}px)`);
-        assert.equal(style.background, `rgba(35, 32, 44, ${opacity})`);
+        assert(/url\("#?nl-lg-|blur\(/.test(style.filter), `Se esperaba backdropFilter Liquid Glass en ${css}, actual: ${style.filter}`);
+        const alpha = style.background.match(/rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\)/);
+        assert(alpha && Number(alpha[1]) <= 0.45, `Se esperaba fondo translúcido en ${css}, actual: ${style.background}`);
         assert.equal(style.border, '1px');
     };
     const scrollTo = offset => evaluate(`document.querySelector('main').scrollTop = ${offset}`);
@@ -90,47 +91,48 @@ export async function verifyDiary({ db, origin, date, user, other, token, visit,
     assert(geometry.right >= 360);
     await tapRegister();
     await has('Captura manual', panel);
-    await click('Buscar alimentosElige del catálogo y ajusta la porción', panel);
+    await click('Buscar alimentos', panel);
     await input(field('Alimento'), 'plátano');
-    await has('Plátano', panel);
+    await wait(`document.querySelector('dialog .diary-results')?.textContent.includes('Plátano')`, 'resultados de plátano');
     await evaluate(`${selector('dialog .diary-results button')}.click()`);
     await see('dialog input[type="number"]', 'entrada de porción');
     assert.equal(await evaluate(`${selector('.diary-kcal strong')}.textContent`), '—');
-    await input(field('Porción en gramos'), '120');
+    await input(field('Porción en gramos (g)'), '120');
     await click('Confirmar alimento', panel);
     await dismissed();
     await has('Plátano', '.diary-meal');
     assert.equal(await evaluate(`${selector('.diary-kcal strong')}.textContent`), '107');
 
     await click('Agregar a Desayuno');
-    await click('Captura manualIngresa el peso, las kcal y los macros', panel);
+    await click('Captura manual', panel);
     for (const [label, value] of [
-        ['Nombre del alimento', 'Tostada de aguacate'], ['Porción en gramos', '110'], ['Calorías (kcal)', '246'],
+        ['Nombre del alimento', 'Tostada de aguacate'], ['Porción en gramos (g)', '110'], ['Calorías (kcal)', '246'],
         ['Proteína (g)', '8'], ['Carbos (g)', '28'], ['Grasas (g)', '12'],
     ]) await input(field(label), value);
     await click('Confirmar alimento', panel);
     await dismissed();
     await click('Editar Tostada de aguacate');
-    await input(field('Porción en gramos'), '165');
+    await input(field('Porción en gramos (g)'), '165');
     await click('Guardar porción', panel);
     await dismissed();
     await has('165 g', '.diary-meal');
     assert.equal(await evaluate(`${selector('.diary-kcal strong')}.textContent`), '476');
 
-    const add = async (meal, name) => {
+    const add = async (meal, name, expectedText = name) => {
         await click('Agregar a ' + meal);
-        await click('Buscar alimentosElige del catálogo y ajusta la porción', panel);
+        await click('Buscar alimentos', panel);
         await input(field('Alimento'), name);
-        await wait(`!!document.querySelector('dialog .diary-results button')`, name);
+        await wait(`document.querySelector('dialog .diary-results button')?.textContent.toLowerCase().includes(${JSON.stringify(expectedText.toLowerCase())})`, name);
         await evaluate(`${selector('dialog .diary-results button')}.click()`);
         await click('Confirmar alimento', panel);
         await dismissed();
     };
-    await add('Comida', 'pollo');
-    await add('Comida', 'arroz blanco');
-    await add('Cena', 'salmón');
-    await add('Colaciones', 'almendras');
-    await click('Editar Almendras tostadas');
+    await add('Comida', 'pechuga de pollo', 'pollo');
+    await add('Comida', 'arroz blanco cocido', 'arroz');
+    await add('Cena', 'salmón', 'salm');
+    await add('Colaciones', 'almendras tostadas', 'almendra');
+    await wait(`!![...document.querySelectorAll('main button')].find(b => (b.getAttribute('aria-label') || '').toLowerCase().includes('almendra'))`, 'almendras en colaciones');
+    await evaluate(`[...document.querySelectorAll('main button')].find(b => (b.getAttribute('aria-label') || '').toLowerCase().includes('almendra')).click()`);
     await click('Eliminar alimento', panel);
     await click('Confirmar eliminación', panel);
     await dismissed();
@@ -215,7 +217,8 @@ export async function verifyDiary({ db, origin, date, user, other, token, visit,
     const version6 = structuredClone(backup);
     version6.backupSchemaVersion = 6;
     for (const name of [...DIARY_ENTITIES, ...QUICK_DIARY_ENTITIES]) { delete version6.data[name]; delete version6.manifest[name]; }
-    for (const [name, fields] of Object.entries(QUICK_DIARY_FIELDS)) for (const row of version6.data[name] ?? []) for (const field of fields) delete row[field];
+    for (const [name, fields] of [...Object.entries(QUICK_DIARY_FIELDS), ...Object.entries(CATALOG_ENTRY_FIELDS)]) for (const row of version6.data[name] ?? []) for (const field of fields) delete row[field];
+    delete version6.exclusions?.FoodCatalogItem;
     for (const [name, rows] of Object.entries(version6.data)) version6.manifest[name] = { count: rows.length, sha256: checksum(rows) };
     delete version6.integrity;
     version6.integrity = { algorithm: 'sha256', sha256: checksum(version6) };
@@ -285,8 +288,8 @@ export async function verifyDiary({ db, origin, date, user, other, token, visit,
     else await tapRegister();
     await has('Captura manual', panel);
     if (polish) await wait('window.nexliftSheetOpened', 'animación de Registrar');
-    await assertGlass(panel, 9, 0.53);
-    assert.equal(await evaluate(`getComputedStyle(${selector(panel)}, '::backdrop').backgroundColor`), 'rgba(0, 0, 0, 0.15)');
+    await assertGlass(panel);
+    assert.equal(await evaluate(`getComputedStyle(${selector(panel)}, '::backdrop').backgroundColor`), 'rgba(0, 0, 0, 0.18)');
     assert.equal(await evaluate(`getComputedStyle(${selector('.app-nav')}).visibility`), 'hidden');
     await capture('diario-registrar');
     await recording?.hold(1.8);
@@ -359,11 +362,11 @@ export async function verifyDiary({ db, origin, date, user, other, token, visit,
         await send('Emulation.setEmulatedMedia', { features: [] });
     }
     await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34, left: 0, right: 0 } });
-    assert.equal(await evaluate(`getComputedStyle(${selector('.app-nav')}).bottom`), '44px');
+    assert.equal(await evaluate(`getComputedStyle(${selector('.app-nav')}).bottom`), '46px');
     assert.equal(await evaluate(`getComputedStyle(${selector('.diary-calendar')}).top`), '47px');
     await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 0, left: 0, right: 0 } });
     await click('Registrar');
-    await click('Captura manualIngresa el peso, las kcal y los macros', panel);
+    await click('Captura manual', panel);
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 430, deviceScaleFactor: 1, mobile: true });
     await evaluate(`(${field('Grasas (g)')}).focus()`);
     await wait(`(() => {

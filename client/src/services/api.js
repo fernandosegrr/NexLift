@@ -94,6 +94,36 @@ export const api = {
         }
         return res.json();
     },
+    async searchFoods({ q = '', limit = 20, offset = 0, preparation = '', source = '', signal } = {}) {
+        const params = new URLSearchParams();
+        if (q) params.set('q', q);
+        if (limit != null) params.set('limit', String(limit));
+        if (offset) params.set('offset', String(offset));
+        if (preparation) params.set('preparation', preparation);
+        if (source) params.set('source', source);
+        const res = await authFetch(`${API_URL}/diary/foods?${params.toString()}`, { signal });
+        if (!res.ok) {
+            const error = await res.json().catch(() => null);
+            throw Object.assign(new Error(error?.error || 'No se pudo consultar el catálogo de alimentos.'), { status: res.status });
+        }
+        return res.json();
+    },
+    async getFood(foodKey, { signal } = {}) {
+        const res = await authFetch(`${API_URL}/diary/foods/${encodeURIComponent(foodKey)}`, { signal });
+        if (!res.ok) {
+            const error = await res.json().catch(() => null);
+            throw Object.assign(new Error(error?.error || 'Alimento no encontrado.'), { status: res.status });
+        }
+        return res.json();
+    },
+    async getFoodCatalogMeta({ signal } = {}) {
+        const res = await authFetch(`${API_URL}/diary/catalog/meta`, { signal });
+        if (!res.ok) {
+            const error = await res.json().catch(() => null);
+            throw Object.assign(new Error(error?.error || 'No se pudo leer la información del catálogo.'), { status: res.status });
+        }
+        return res.json();
+    },
     async coach(path = '/report', body, method = 'GET') {
         const startedAuthorization = getAuthHeaders().Authorization;
         if (globalThis.navigator?.onLine === false) throw new Error('Sin conexión: Coach necesita conexión. No se confirmó ni se encoló ningún guardado.');

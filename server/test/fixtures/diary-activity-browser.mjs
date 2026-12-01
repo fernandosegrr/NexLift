@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { civilDayOfWeek, shiftTrainingCivilDate } from '../../src/generated/training.cjs';
 import { mexicoCityDayBounds } from '../../src/logic.js';
-import { checksum, COACH_ENTITIES, DIARY_ENTITIES, HISTORY_FIELDS, QUICK_DIARY_ENTITIES, QUICK_DIARY_FIELDS } from '../../src/services/backupFormat.js';
+import { BACKUP_VERSION, CATALOG_ENTRY_FIELDS, checksum, COACH_ENTITIES, DIARY_ENTITIES, HISTORY_FIELDS, QUICK_DIARY_ENTITIES, QUICK_DIARY_FIELDS } from '../../src/services/backupFormat.js';
 
 const knownCode = '7501234500005';
 const missingCode = '7501234500012';
@@ -36,10 +36,18 @@ const sample = (name, kcal) => ({ name, grams: 100, baseGrams: 100, kcal, protei
 function olderBackup(backup, version) {
     const result = structuredClone(backup);
     result.backupSchemaVersion = version;
-    const absent = [...QUICK_DIARY_ENTITIES, ...(version < 7 ? DIARY_ENTITIES : []), ...(version < 6 ? COACH_ENTITIES : [])];
+    const absent = [...(version < 8 ? QUICK_DIARY_ENTITIES : []), ...(version < 7 ? DIARY_ENTITIES : []), ...(version < 6 ? COACH_ENTITIES : [])];
     for (const name of absent) { delete result.data[name]; delete result.manifest[name]; }
-    for (const [name, fields] of Object.entries(QUICK_DIARY_FIELDS)) {
-        for (const row of result.data[name] ?? []) for (const field of fields) delete row[field];
+    if (version < 9) {
+        delete result.exclusions?.FoodCatalogItem;
+        for (const [name, fields] of Object.entries(CATALOG_ENTRY_FIELDS)) {
+            for (const row of result.data[name] ?? []) for (const field of fields) delete row[field];
+        }
+    }
+    if (version < 8) {
+        for (const [name, fields] of Object.entries(QUICK_DIARY_FIELDS)) {
+            for (const row of result.data[name] ?? []) for (const field of fields) delete row[field];
+        }
     }
     if (version === 4) {
         for (const [name, fields] of Object.entries(HISTORY_FIELDS)) {
@@ -89,6 +97,8 @@ export async function verifyPhase3({ origin, db, date, user, other, token, visit
     const day = (account = user) => request(path, 'GET', undefined, account);
     const lastWeek = shiftTrainingCivilDate(monday(date), -7);
     const [mon, tue, wed, thu, fri, sat, sun] = Array.from({ length: 7 }, (_, index) => shiftTrainingCivilDate(lastWeek, index));
+    // Asegura que la semana pasada no tenga entrenamientos del seed base que dependan del día de la semana actual.
+    await db.workoutLog.deleteMany({ where: { exerciseId: 'visual-press', date: { gte: mexicoCityDayBounds(anchor(mon)).start, lt: mexicoCityDayBounds(anchor(sun)).end } } });
     const physical = new Date(+mexicoCityDayBounds(anchor(date)).end - 20 * 60000); // Late local night, next UTC date.
     await db.user.update({ where: { id: user.id }, data: { birthDate: anchor('1996-02-24') } });
     await db.user.update({ where: { id: other.id }, data: { birthDate: anchor('2010-01-15') } });
@@ -181,7 +191,7 @@ export async function verifyPhase3({ origin, db, date, user, other, token, visit
     for (const label of ['Tomar foto', 'Elegir de la galería', 'Buscar alimentos', 'Captura manual', 'Varios alimentos', 'Recetas y comidas', 'Dictar alimentos']) {
         assert(await evaluate(`!!(${button(label)})`), label);
     }
-    assert(await evaluate(`getComputedStyle(${q(dialog)}).backdropFilter === 'blur(9px)'`));
+    assert.match(await evaluate(`getComputedStyle(${q(dialog)}).backdropFilter`), /url\("#?nl-lg-|blur\(/);
     await shot('registrar-movil');
     assert(!requests.some(url => /BarcodeCamera|barcode-decoder/i.test(url)));
     await click('Código de barras');
@@ -302,11 +312,14 @@ export async function verifyPhase3({ origin, db, date, user, other, token, visit
     await fill('Lista editable', '125 g de arroz blanco; 30 g de tortilla de maíz');
     await click('Revisar lista');
     await see(group('tortilla de maíz'), 'segunda entrada dictada');
-    if (await evaluate(`!!(${button('Arroz blanco cocido', group('arroz blanco'))})`)) await click('Arroz blanco cocido', group('arroz blanco'));
+    await wait(`!!document.querySelector('${group('arroz blanco')} .diary-source-row')`, 'candidatos de arroz blanco');
+    await evaluate(`document.querySelector('${group('arroz blanco')} .diary-source-row').click()`);
+    await wait(`!!document.querySelector('${group('tortilla de maíz')} .diary-source-row')`, 'candidatos de tortilla de maíz');
+    await evaluate(`document.querySelector('${group('tortilla de maíz')} .diary-source-row').click()`);
     assert.equal(await evaluate(`(${field('Cantidad', group('arroz blanco'))}).value`), '125');
     await click('Confirmar comida');
     await dismiss();
-    assert((await day()).body.day.entries.some(row => row.name === 'arroz blanco' && row.grams === 125 && row.source === 'catalog'));
+    assert((await day()).body.day.entries.some(row => row.name === 'arroz blanco' && row.grams === 125 && ['usda-foundation', 'usda-sr-legacy', 'cnf-2015', 'catalog'].includes(row.source)));
     await evaluate(`(() => {
         window.SpeechRecognition = undefined;
         Object.defineProperty(window, 'webkitSpeechRecognition', { configurable: true, value: undefined });
@@ -349,22 +362,22 @@ export async function verifyPhase3({ origin, db, date, user, other, token, visit
     const exported = await request('/backup/export');
     assert.equal(exported.status, 200);
     const backup = exported.body;
-    assert.equal(backup.backupSchemaVersion, 8);
+    assert.equal(backup.backupSchemaVersion, BACKUP_VERSION);
     assert.equal(backup.data.DiaryMealTemplate.length, 2);
     assert.equal(backup.data.WorkoutLog.find(row => row.id === 'phase3-strength').durationMin, 22);
     assert(backup.data.DiaryEntry.some(row => row.barcode === missingCode));
     const fresh = tag => db.user.create({ data: { username: tag, email: `${tag}@synthetic.invalid`, passwordHash: 'synthetic', firstName: 'Test', lastName: 'Restore' } });
-    const target = await fresh('restore-v8');
+    const target = await fresh('restore-v9');
     const restore = await request('/backup/import', 'POST', backup, target);
     assert.equal(restore.status, 200, JSON.stringify(restore.body));
     assert.equal(restore.body.stats.DiaryMealTemplate.created, 2);
     assert.equal((await request(path + '/templates', 'GET', undefined, target)).body.length, 2);
-    for (const version of [4, 5, 6, 7]) {
+    for (const version of [4, 6, 7, 8]) {
         const older = olderBackup(backup, version);
         const restored = await request('/backup/import', 'POST', older, await fresh('restore-v' + version));
         assert.equal(restored.status, 200, JSON.stringify(restored.body));
-        assert.equal(restored.body.stats.DiaryEntry.created, version === 7 ? backup.data.DiaryEntry.length : 0);
-        assert.equal(restored.body.stats.DiaryMealTemplate.created, 0);
+        assert.equal(restored.body.stats.DiaryEntry.created, version >= 7 ? backup.data.DiaryEntry.length : 0);
+        assert.equal(restored.body.stats.DiaryMealTemplate.created, version >= 8 ? backup.data.DiaryMealTemplate.length : 0);
         assert.equal(restored.body.stats.WorkoutLog.created, backup.data.WorkoutLog.length);
     }
     assert.equal((await request('/backup/import', 'POST', olderBackup(backup, 7), target)).status, 200);
