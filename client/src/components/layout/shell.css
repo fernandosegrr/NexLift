@@ -189,6 +189,11 @@ html[data-opaque-surfaces="true"] .app-shell {
   transition: opacity 180ms ease-out;
 }
 
+html[data-opaque-surfaces="true"] .liquid-surface {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html:not([data-opaque-surfaces="true"]) .liquid-surface {
     --glass-bg: rgb(16 15 24 / var(--glass-opacity, .18));

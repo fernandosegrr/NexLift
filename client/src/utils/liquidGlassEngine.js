@@ -485,7 +485,13 @@ export function installLiquidGlassEngine(defsEl) {
         attributeFilter: ['data-opaque-surfaces', 'data-glass-refraction'],
     });
 
-    const onAppearanceChange = () => scheduleSync();
+    const onAppearanceChange = () => {
+        if (!isEngineActive()) {
+            for (const el of tracked) clearElement(el);
+        } else {
+            for (const el of tracked) updateElement(el);
+        }
+    };
     window.addEventListener('nexlift-appearance-change', onAppearanceChange);
 
     // Brillo especular interactivo al toque/puntero (respeta prefers-reduced-motion)
