@@ -33,6 +33,7 @@ const marker = 'NEXLIFT_PHASE31_DISPOSABLE:' + randomUUID();
 const role = 'nexlift_diary_release';
 const connection = ['-h', '127.0.0.1', '-p', port, '-U', role];
 const clients = [];
+const firstDiaryMigration = '202611300001_diary';
 const currentMigration = '202611300002_diary_activity_quick';
 const date = '2026-11-30';
 const owner = 'release-diary-a';
@@ -79,8 +80,9 @@ function migrate(targetDb, entry = migrationFile) {
 }
 const history = targetDb => targetDb.db.$transaction(tx => readMigrationHistory(tx));
 
-async function stagePhase2Job() {
-    const stage = path.join(root, 'phase2-server');
+async function stageHistoricalJob({ diary }) {
+    const stage = path.join(root, diary ? 'phase2-server' : 'pre-diary-server');
+    const excludedMigrations = diary ? [currentMigration] : [firstDiaryMigration, currentMigration];
     await mkdir(path.join(stage, 'deploy'), { recursive: true });
     await copyFile(migrationFile, path.join(stage, 'deploy/release-migrate.mjs'));
     await symlink(path.join(serverDir, 'node_modules'), path.join(stage, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -88,25 +90,32 @@ async function stagePhase2Job() {
     const migrations = path.join(stage, 'prisma/migrations');
     await mkdir(migrations, { recursive: true });
     for (const name of await readdir(path.join(source, 'migrations'))) {
-        if (name !== currentMigration) await cp(path.join(source, 'migrations', name), path.join(migrations, name), { recursive: true });
+        if (!excludedMigrations.includes(name)) await cp(path.join(source, 'migrations', name), path.join(migrations, name), { recursive: true });
     }
     const current = await readFile(path.join(source, 'schema.prisma'), 'utf8');
     const oldFields = /^ {2}(?:diaryMealTemplates|durationMin Float\?|source +String\?|barcode +String\?|energyProfile Json\?)[^\r\n]*\r?\n/gm;
     assert.equal([...current.matchAll(oldFields)].length, 5, 'Unexpected Phase 3 fields in schema');
     const staged = current.replace(oldFields, '').replace(/\r?\nmodel DiaryMealTemplate \{[\s\S]*?\r?\n\}\r?\n/, '\n');
     assert(!staged.includes('DiaryMealTemplate'));
-    await writeFile(path.join(stage, 'prisma/schema.prisma'), staged);
+    const historical = diary ? staged : staged
+        .replace(/^ {2}diary(?:Days|Preferences|Receipts)[^\r\n]*\r?\n/gm, '')
+        .replace(/^model Diary(?:Day|Entry|EntryReceipt|Preferences) \{[\s\S]*?^\}\r?\n/gm, '');
+    if (!diary) assert(!/^model Diary/m.test(historical));
+    await writeFile(path.join(stage, 'prisma/schema.prisma'), historical);
     return path.join(stage, 'deploy/release-migrate.mjs');
 }
 
-const phase2Tables = {
+const existingTables = {
     User: [], Routine: [], RoutineDay: [], Exercise: [], WorkoutLog: ['durationMin'], SetLog: [],
-    CardioSession: [], CardioSegment: [], BodyLog: [], DiaryDay: [], DiaryEntry: ['source', 'barcode'],
-    DiaryPreferences: ['energyProfile'], DiaryEntryReceipt: [],
+    CardioSession: [], CardioSegment: [], BodyLog: [], CoachCheckIn: [],
 };
-async function snapshot({ db }) {
+const diaryTables = {
+    DiaryDay: [], DiaryEntry: ['source', 'barcode'], DiaryPreferences: ['energyProfile'], DiaryEntryReceipt: [],
+};
+async function snapshot({ db }, { diary = true } = {}) {
+    const tables = diary ? { ...existingTables, ...diaryTables } : existingTables;
     const entries = [];
-    for (const [name, added] of Object.entries(phase2Tables)) {
+    for (const [name, added] of Object.entries(tables)) {
         const [result] = await db.$queryRawUnsafe(`SELECT coalesce(jsonb_agg(to_jsonb(t) - ARRAY[${added.map(field => `'${field}'`).join(',')}]::text[] ORDER BY id), '[]') AS rows FROM public."${name}" t`);
         entries.push([name, result.rows]);
     }
@@ -123,8 +132,14 @@ async function saveCatalog({ db }, name) {
     await writeFile(path.join(root, name), JSON.stringify(catalog, null, 2) + '\n', { mode: 0o600 });
 }
 
-function seed(phase2) {
-    pg('psql', ['-X', '-w', '-q', '-v', 'ON_ERROR_STOP=1', ...phase2.args, '-f', '-'], { input: `
+function cloneBackup(source, destination, name) {
+    const archive = path.join(root, name);
+    pg('pg_dump', [...source.args, '--format=custom', '--file', archive]);
+    pg('pg_restore', [...destination.args, '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', archive]);
+}
+
+function seed(targetDb, { diary = true } = {}) {
+    pg('psql', ['-X', '-w', '-q', '-v', 'ON_ERROR_STOP=1', ...targetDb.args, '-f', '-'], { input: `
         BEGIN;
         INSERT INTO "User" (id,username,email,"passwordHash","firstName","lastName","birthDate","updatedAt")
           VALUES ('${owner}','release-ana','ana@synthetic.invalid','test-hash','Ana','Local','1995-10-20 12:00Z',now());
@@ -142,6 +157,9 @@ function seed(phase2) {
           ('review-segment','review-cardio',20,0,4.8);
         INSERT INTO "BodyLog" (id,date,"userId",weight,"creatineTaken")
           VALUES ('review-body','2026-11-30 13:00:00','${owner}',75,true);
+        INSERT INTO "CoachCheckIn" (id,"userId",date,"sleepHours",soreness,"updatedAt")
+          VALUES ('review-coach','${owner}','${date}',7,'{}',now());
+        ${diary ? `
         INSERT INTO "DiaryDay" (id,"userId",date,"waterMl",steps,notes,supplements)
           VALUES ('review-diary','${owner}','${date}',750,6200,'Colación de prueba',ARRAY['Magnesio']);
         INSERT INTO "DiaryEntry" (id,"dayId",meal,name,grams,"baseGrams",kcal,protein,carbs,fat,"foodKey") VALUES
@@ -150,6 +168,7 @@ function seed(phase2) {
         INSERT INTO "DiaryPreferences" (id,"userId","cupMl",sections,kcal,protein,carbs,fat)
           VALUES ('review-goals','${owner}',300,ARRAY['water','steps','notes','supplements'],2200,140,250,65);
         INSERT INTO "DiaryEntryReceipt" (id,"userId",hash) VALUES ('d_${'1'.repeat(64)}','${owner}','${'a'.repeat(64)}');
+        ` : ''}
         COMMIT;` });
 }
 
@@ -163,18 +182,44 @@ try {
     const pid = (await readFile(path.join(data, 'postmaster.pid'), 'utf8')).split(/\r?\n/);
     assert.equal(await realpath(pid[1]), await realpath(data));
     assert.equal(pid[3], port);
+
+    const beforeDiary = await target('a0');
+    const withoutDiary = { diary: false };
+    migrate(beforeDiary, await stageHistoricalJob(withoutDiary));
+    seed(beforeDiary, withoutDiary);
+    const originalTraining = await snapshot(beforeDiary, withoutDiary);
+    const beforeDiaryHistory = await history(beforeDiary);
+    assert.deepEqual(beforeDiaryHistory.pending, [firstDiaryMigration, currentMigration]);
+    const diaryFromBackup = await target('a1');
+    cloneBackup(beforeDiary, diaryFromBackup, 'pre-diary.dump');
+    assert.deepEqual((await history(diaryFromBackup)).rows, beforeDiaryHistory.rows);
+    assert.deepEqual(await snapshot(diaryFromBackup, withoutDiary), originalTraining);
+    migrate(diaryFromBackup);
+    const bothApplied = await history(diaryFromBackup);
+    assert.deepEqual(bothApplied.pending, []);
+    assert.deepEqual(bothApplied.rows.filter(row => !beforeDiaryHistory.pending.includes(row.migration_name)), beforeDiaryHistory.rows);
+    assert.equal(bothApplied.rows.length, beforeDiaryHistory.rows.length + 2);
+    assert.deepEqual(await snapshot(diaryFromBackup, withoutDiary), originalTraining);
+    const bothPreflight = await releasePreflight(diaryFromBackup.db);
+    assert.equal(bothPreflight.ready, true);
+    assert.equal(bothPreflight.counts.DiaryEntry, 0);
+    assert.equal(bothPreflight.counts.DiaryMealTemplate, 0);
+    migrate(diaryFromBackup);
+    assert.deepEqual((await history(diaryFromBackup)).rows, bothApplied.rows);
+    assert.deepEqual(await snapshot(beforeDiary, withoutDiary), originalTraining);
+    assert.deepEqual(await snapshot(diaryFromBackup, withoutDiary), originalTraining);
+    evidence.checked.push('Base con Coach y sin Diario: respaldo restaurado, ambas migraciones aplicadas, segundo pase sin cambios; usuarios, entrenamientos, cardio, peso y Coach preservados');
+
     const phase2 = await target('a2');
-    migrate(phase2, await stagePhase2Job());
+    migrate(phase2, await stageHistoricalJob({ diary: true }));
     seed(phase2);
     const original = await snapshot(phase2);
     const baseHistory = await history(phase2);
     assert.deepEqual(baseHistory.pending, [currentMigration]);
     assert.equal(baseHistory.rows.length, 5);
     await saveCatalog(phase2, 'catalog-phase2.json');
-    const archive = path.join(root, 'phase2.dump');
-    pg('pg_dump', [...phase2.args, '--format=custom', '--file', archive]);
     const upgraded = await target('a3');
-    pg('pg_restore', [...upgraded.args, '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', archive]);
+    cloneBackup(phase2, upgraded, 'phase2.dump');
     assert.deepEqual(await snapshot(upgraded), original);
     assert.deepEqual((await history(upgraded)).rows, baseHistory.rows);
     await assert.rejects(releasePreflight(upgraded.db), /migraciones requeridas pendientes/);

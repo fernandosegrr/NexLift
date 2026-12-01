@@ -87,5 +87,12 @@ FROM required AS r;
 COMMIT;
 ```
 
-Si falta alguna, completar el respaldo y aprobar el procedimiento de migración
-persistente antes de volver a desplegar. La consulta no cambia el historial.
+La consulta ejecutada en EasyPanel devolvió `false` para ambas migraciones.
+El arnés local también reproduce el salto desde una base con Coach y sin Diario.
+Restaura un volcado sintético en una base nueva, aplica las dos migraciones y
+verifica que quedaron intactos usuarios, entrenamientos, cardio, peso y Coach.
+Comprueba readiness y que el segundo pase del job no cambia el historial.
+
+Para volver a desplegar falta verificar un respaldo restaurable de la base real
+y aprobar el procedimiento de migración persistente. La consulta no cambia el
+historial. El job ensayado se limita a bases desechables.
