@@ -13,6 +13,7 @@ import { PrismaClient } from '@prisma/client';
 import jwt from 'jsonwebtoken';
 import { pgExecutable, serverDir } from '../audit/postgresql/audit-tools.mjs';
 import { businessCatalog } from '../deploy/releaseGate.js';
+import { diaryUpgradePlan } from '../deploy/diary-upgrade-plan.mjs';
 import { releasePreflight } from '../deploy/release-preflight.mjs';
 import { startRelease } from '../deploy/release-http.mjs';
 import { cleanStageEnvironment } from '../staging/environment.mjs';
@@ -209,6 +210,29 @@ try {
     assert.deepEqual(await snapshot(beforeDiary, withoutDiary), originalTraining);
     assert.deepEqual(await snapshot(diaryFromBackup, withoutDiary), originalTraining);
     evidence.checked.push('Base con Coach y sin Diario: respaldo restaurado, ambas migraciones aplicadas, segundo pase sin cambios; usuarios, entrenamientos, cardio, peso y Coach preservados');
+
+    pg('createdb', [...connection, 'demo']);
+    const persistentCopyArgs = [...connection, '-d', 'demo'];
+    pg('pg_restore', [...persistentCopyArgs, '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', path.join(root, 'pre-diary.dump')]);
+    const persistentCopy = { db: new PrismaClient({ datasources: { db: { url: `postgresql://${role}@127.0.0.1:${port}/demo` } } }) };
+    clients.push(persistentCopy.db);
+    const [copyIdentity] = await persistentCopy.db.$queryRaw`SELECT md5(system_identifier::text||':'||oid::text) AS identity,
+        (current_setting('server_version_num')::int / 10000)::text AS major FROM pg_control_system(),pg_database WHERE datname=current_database()`;
+    const plan = await diaryUpgradePlan();
+    const planArgs = ['-X', '-w', '-qAt', '-v', 'ON_ERROR_STOP=1', '-v', `target_major=${copyIdentity.major}`, ...persistentCopyArgs, '-f', '-'];
+    const apply = () => pg('psql', [...planArgs, '-v', `target_identity=${copyIdentity.identity}`], { input: plan }).trim();
+    const wrongIdentity = spawnSync(pgExecutable('psql'), [...planArgs, '-v', `target_identity=${'0'.repeat(32)}`], { env, input: plan, encoding: 'utf8', timeout: 10000 });
+    assert.notEqual(wrongIdentity.status, 0);
+    assert.match(wrongIdentity.stderr, /Diario target identity or role rejected/);
+    assert.deepEqual((await history(persistentCopy)).rows, beforeDiaryHistory.rows);
+    assert.equal(apply(), 'NEXLIFT_DIARY_UPGRADE_READY pending_before=t');
+    assert.equal((await releasePreflight(persistentCopy.db)).ready, true);
+    assert.deepEqual(await snapshot(persistentCopy, withoutDiary), originalTraining);
+    const persistentHistory = await history(persistentCopy);
+    assert.deepEqual(persistentHistory.rows.filter(row => !beforeDiaryHistory.pending.includes(row.migration_name)), beforeDiaryHistory.rows);
+    assert.equal(apply(), 'NEXLIFT_DIARY_UPGRADE_READY pending_before=f');
+    assert.deepEqual((await history(persistentCopy)).rows, persistentHistory.rows);
+    evidence.checked.push('Expansión persistente ensayada en copia local: identidad incorrecta rechazada, preflight de Fase 3, datos intactos y segundo pase sin cambios');
 
     const phase2 = await target('a2');
     migrate(phase2, await stageHistoricalJob({ diary: true }));

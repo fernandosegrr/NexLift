@@ -36,7 +36,7 @@ export const foods = ([
     foodKey: `cnf-2015:${id}`, name, aliases, baseGrams: 100, kcal, protein, carbs, fat,
 }));
 
-const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '')
+const normalize = (value: string): string => value.normalize('NFD').replace(/\p{Diacritic}/gu, '')
     .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 export function findDiaryFoods(query: string): typeof foods {
