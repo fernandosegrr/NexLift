@@ -86,7 +86,7 @@ export default function RoutineDetail() {
                     </h1>
                     <Link
                         to={`/routines/${id}/edit`}
-                        className="shrink-0 bg-[var(--primary)] text-white px-3 py-1 rounded-lg text-sm font-medium hover:bg-opacity-80 transition-colors flex items-center gap-2 self-start sm:self-auto"
+                        className="shrink-0 bg-[var(--primary)] text-[var(--on-primary)] px-3 py-1 rounded-lg text-sm font-medium hover:bg-opacity-80 transition-colors flex items-center gap-2 self-start sm:self-auto"
                     >
                         <Pencil size={16} /> EDITAR
                     </Link>
@@ -175,7 +175,7 @@ export default function RoutineDetail() {
                             ) : (
                                 <Link
                                     to={`/workout/${day.id}`}
-                                    className="shrink-0 btn-primary flex items-center gap-2 text-sm py-2 px-4 w-full sm:w-auto justify-center bg-[var(--primary)] rounded-lg text-white"
+                                    className="shrink-0 btn-primary flex items-center gap-2 text-sm py-2 px-4 w-full sm:w-auto justify-center bg-[var(--primary)] rounded-lg text-[var(--on-primary)]"
                                 >
                                     <Play size={16} aria-hidden />
                                     {isToday ? 'Entrenar hoy' : 'Empezar'}
@@ -203,7 +203,7 @@ export default function RoutineDetail() {
                                                 )}
                                             </div>
                                             {exercise.note && (
-                                                <p className="text-xs text-[var(--accent)] mt-2 italic">
+                                                <p className="text-xs text-[var(--text-secondary)] mt-2 italic">
                                                     💡 {exercise.note}
                                                 </p>
                                             )}

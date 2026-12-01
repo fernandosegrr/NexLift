@@ -9,7 +9,7 @@ const LETTERS: Record<Weekday,string> = { 1: 'L', 2: 'M', 3: 'X', 4: 'J', 5: 'V'
 // compilador de Tailwind solo genera clases que ve como texto literal, ver
 // gotcha de PHASE_BANNER en Workout.jsx / CLAUDE.md).
 const STATE_CLASSES = {
-    selected: 'bg-[var(--primary)] text-white border border-[var(--primary)]',
+    selected: 'bg-[var(--primary)] text-[var(--on-primary)] border border-[var(--primary)]',
     taken: 'bg-[var(--bg-card)] text-[var(--warning)]/70 border border-[var(--warning)]/30',
     free: 'bg-[var(--bg-card)] text-[var(--text-secondary)] border border-[var(--border)]'
 };

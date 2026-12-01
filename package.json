@@ -60,6 +60,7 @@
     "test:coach:integration": "node server/test/run-coach-integration.mjs",
     "test:coach:browser": "node --test scripts/test/coach-browser.test.mjs",
     "test:release:integration": "node server/test/run-phase10-integration.mjs",
+    "test:release:diary": "node server/test/run-diary-release-review.mjs",
     "test:release:browser": "node --test scripts/test/release-browser.test.mjs",
     "test:release:docker": "node scripts/docker-release-rehearsal.mjs",
     "verify:release": "node scripts/verify-release.mjs",

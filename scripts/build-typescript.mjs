@@ -43,7 +43,9 @@ const entries = [
     ['client', 'client/src/domain/training.ts', 'client/src/generated/training.js'],
     ['server', 'server/src/domain/training.ts', 'server/src/generated/training.cjs'],
     ['server', 'server/src/domain/coach.ts', 'server/src/generated/coach.cjs'],
-    ['client', 'client/src/domain/coach.ts', 'client/src/generated/coach.js']
+    ['client', 'client/src/domain/coach.ts', 'client/src/generated/coach.js'],
+    ['client', 'packages/shared/src/domain/diaryCatalog.ts', 'client/src/generated/diaryCatalog.js'],
+    ['server', 'packages/shared/src/domain/diaryCatalog.ts', 'server/src/generated/diaryCatalog.cjs']
 ];
 const pendingWrites = [];
 for (const [target, entry, output] of entries.filter(([target]) => mode === 'all' || mode === 'check' || mode === target)) {

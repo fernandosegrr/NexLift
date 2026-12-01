@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { businessCatalog } from './releaseGate.js';
+import { businessCatalog, expectedReleaseCatalog } from './releaseGate.js';
 import { compareCatalog } from '../audit/postgresql/audit-tools.mjs';
 import { readMigrationHistory, migrationFiles } from '../src/services/migrationHistory.js';
 
@@ -15,16 +15,20 @@ export async function operationsCatalog(tx) {
     return Object.values(row)[0];
 }
 const coachMigration = '202610230001_coach';
+const diaryMigration = '202611300001_diary';
 export async function releaseSchema(tx, requireCoach = false) {
     const files = await migrationFiles();
     const history = await readMigrationHistory(tx, { files });
     const hasCoach = files.some(file => file.name === coachMigration);
+    const hasDiary = files.some(file => file.name === diaryMigration);
+    if (hasDiary && history.pending.length) throw new Error('Hay migraciones requeridas pendientes para Diario.');
     // Only this known additive expansion may be pending. Missing old migrations,
     // failed/unknown/checksum-altered history and partial schema always fail.
     const coachPending = hasCoach && history.pending.length === 1 && history.pending[0] === coachMigration;
     if (history.pending.length && !coachPending || !history.present || requireCoach && (!hasCoach || coachPending)) throw new Error('Required migration history incomplete');
     const coachReady = hasCoach && !coachPending;
-    const expected = JSON.parse(await readFile(new URL(coachReady ? './coach-catalog.json' : '../audit/database/declared-catalog.json', import.meta.url), 'utf8')).catalog;
+    const expected = hasDiary ? await expectedReleaseCatalog() : JSON.parse(await readFile(new URL(coachReady
+        ? './coach-catalog.json' : '../audit/database/declared-catalog.json', import.meta.url), 'utf8')).catalog;
     const source = await readFile(new URL('../audit/postgresql/catalog.sql', import.meta.url), 'utf8');
     await tx.$executeRawUnsafe('SET LOCAL search_path=pg_catalog');
     const [row] = await tx.$queryRawUnsafe(source.slice(source.indexOf('WITH tables AS'), source.lastIndexOf('COMMIT;')));

@@ -64,7 +64,7 @@ export default function RoutineTemplateSelector({ isOpen, onClose, onSelectTempl
                 {/* Header */}
                 <div className="p-4 border-b border-[var(--border)] flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center">
+                        <div className="w-10 h-10 rounded-xl bg-[var(--bg-card-hover)] flex items-center justify-center">
                             <Sparkles className="w-5 h-5 text-white" />
                         </div>
                         <div>
@@ -98,7 +98,7 @@ export default function RoutineTemplateSelector({ isOpen, onClose, onSelectTempl
                                 >
                                     <div className="flex items-start gap-3">
                                         {/* Icon */}
-                                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[var(--primary)] to-purple-700 flex items-center justify-center shrink-0">
+                                        <div className="w-12 h-12 rounded-xl bg-[var(--bg-card-hover)] flex items-center justify-center shrink-0">
                                             <Dumbbell className="w-6 h-6 text-white" />
                                         </div>
 
@@ -129,8 +129,8 @@ export default function RoutineTemplateSelector({ isOpen, onClose, onSelectTempl
 
                                         {/* Selected indicator */}
                                         {isSelected && (
-                                            <div className="w-6 h-6 rounded-full bg-[var(--primary)] flex items-center justify-center shrink-0">
-                                                <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <div className="w-6 h-6 rounded-full bg-[var(--primary)] text-[var(--on-primary)] flex items-center justify-center shrink-0">
+                                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                                                 </svg>
                                             </div>
@@ -186,7 +186,7 @@ export default function RoutineTemplateSelector({ isOpen, onClose, onSelectTempl
                     <button
                         onClick={handleSelectTemplate}
                         disabled={!selectedTemplate}
-                        className="flex-1 py-3 bg-gradient-to-r from-[var(--primary)] to-purple-600 text-white rounded-xl font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:from-purple-600 hover:to-purple-700 transition-all"
+                        className="flex-1 py-3 bg-[var(--primary)] text-[var(--on-primary)] rounded-xl font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:brightness-110 transition-all"
                     >
                         Usar Plantilla
                     </button>
@@ -204,7 +204,7 @@ export function TemplateButton({ onClick }) {
     return (
         <button
             onClick={onClick}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-[var(--primary)]/20 to-pink-500/20 border border-[var(--primary)]/30 rounded-xl text-[var(--primary)] text-sm font-medium hover:from-[var(--primary)]/30 hover:to-pink-500/30 transition-all"
+            className="flex items-center gap-2 px-4 py-2 bg-[var(--primary)]/10 border border-[var(--primary)]/30 rounded-xl text-[var(--primary)] text-sm font-medium hover:bg-[var(--primary)]/20 transition-all"
         >
             <Sparkles className="w-4 h-4" />
             Usar Plantilla

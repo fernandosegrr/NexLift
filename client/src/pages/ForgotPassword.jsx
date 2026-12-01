@@ -104,7 +104,7 @@ export default function ForgotPassword() {
                     <button
                         type="button"
                         onClick={() => navigate('/login', { replace: true })}
-                        className="w-full py-3 bg-gradient-to-r from-[var(--primary)] to-[var(--primary-dark)] text-white font-semibold rounded-xl hover:brightness-110 transition-all"
+                        className="w-full py-3 bg-[var(--primary)] text-[var(--on-primary)] font-semibold rounded-xl hover:brightness-110 transition-all"
                     >
                         Ir a Iniciar Sesión
                     </button>
@@ -177,7 +177,7 @@ export default function ForgotPassword() {
                         <button
                             type="submit"
                             disabled={loading || !username.trim()}
-                            className="w-full mt-6 py-3 bg-gradient-to-r from-[var(--primary)] to-[var(--primary-dark)] text-white font-semibold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                            className="w-full mt-6 py-3 bg-[var(--primary)] text-[var(--on-primary)] font-semibold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                         >
                             {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : 'Continuar'}
                         </button>
@@ -275,7 +275,7 @@ export default function ForgotPassword() {
                         <button
                             type="submit"
                             disabled={loading || passwordsMismatch || newPassword.length < 8 || !answer.trim()}
-                            className="w-full py-3 bg-gradient-to-r from-[var(--primary)] to-[var(--primary-dark)] text-white font-semibold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                            className="w-full py-3 bg-[var(--primary)] text-[var(--on-primary)] font-semibold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                         >
                             {loading ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" /> : 'Restablecer Contraseña'}
                         </button>

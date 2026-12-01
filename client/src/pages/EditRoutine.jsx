@@ -385,8 +385,8 @@ export default function EditRoutine() {
     if (isAi) {
         return (
             <div className="max-w-lg mx-auto py-12 px-4 text-center space-y-4">
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-purple-500/15 flex items-center justify-center">
-                    <Bot size={28} className="text-purple-400" />
+                <div className="w-14 h-14 mx-auto rounded-2xl bg-[var(--primary)]/15 flex items-center justify-center">
+                    <Bot size={28} className="text-[var(--primary)]" />
                 </div>
                 <h1 className="text-xl font-bold">{routine.name}</h1>
                 <p className="text-sm text-[var(--text-secondary)]">
@@ -396,7 +396,7 @@ export default function EditRoutine() {
                 <div className="flex flex-col gap-2">
                     <Link
                         to="/ai-routine/setup"
-                        className="py-3 rounded-xl bg-[var(--primary)] text-white font-bold"
+                        className="py-3 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-bold"
                     >
                         Reconfigurar perfil IA
                     </Link>
@@ -426,7 +426,7 @@ export default function EditRoutine() {
                     type="button"
                     onClick={handleSave}
                     disabled={saving}
-                    className="flex items-center gap-2 bg-[var(--primary)] text-white px-4 py-2 rounded-lg font-medium hover:bg-opacity-90 disabled:opacity-50 transition-all active:scale-95"
+                    className="flex items-center gap-2 bg-[var(--primary)] text-[var(--on-primary)] px-4 py-2 rounded-lg font-medium hover:bg-opacity-90 disabled:opacity-50 transition-all active:scale-95"
                 >
                     {saving
                         ? <div className="w-4 h-4 border-2 border-white/50 border-t-white rounded-full animate-spin" />
@@ -731,7 +731,7 @@ export default function EditRoutine() {
                     type="button"
                     onClick={handleSave}
                     disabled={saving}
-                    className="pointer-events-auto w-full py-3.5 bg-[var(--primary)] text-white font-bold rounded-xl shadow-xl disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.98]"
+                    className="pointer-events-auto w-full py-3.5 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl shadow-xl disabled:opacity-50 flex items-center justify-center gap-2 active:scale-[0.98]"
                 >
                     {saving ? 'Guardando...' : <><Save size={18} /> Guardar rutina</>}
                 </button>

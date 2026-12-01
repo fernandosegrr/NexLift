@@ -23,9 +23,9 @@ sobre una baseline desconocida. Linux/Docker y producción aún no están certif
 [Runbook](docs/RELEASE-V4-RUNBOOK.md) e
 [informe de publicación](docs/PUBLICATION-V4.md).
 
-Las instrucciones v3 de db push que aparecen más abajo son históricas y quedan
-retiradas: no ejecutarlas sobre producción. Los informes de cada fase conservan
-la autorización y resultados de su ejecución original.
+El [ensayo de actualización y recuperación de Diario](docs/REVISION-FINAL-DIARIO.md)
+documenta el job desechable, el preflight vigente y los pendientes antes de una
+actualización persistente.
 
 ## Desarrollo v4: monorepo (Fase 4.1)
 
@@ -48,6 +48,32 @@ se explican en [docs/TYPESCRIPT.md](docs/TYPESCRIPT.md).
 La baseline continúa **PROVISIONAL**. No se modifica producción ni se habilita
 la sincronización nueva allí. El Dockerfile operativo fue sustituido al publicar
 v4; cualquier migración persistente sigue requiriendo una revisión posterior.
+
+## Diario y rediseño móvil
+
+El Diario registra alimentos confirmados, agua, pasos, notas y suplementos por
+día civil de Ciudad de México. Los alimentos conservan la porción base y los
+valores nutricionales que se confirmaron. La creatina se comparte con el
+check-in de Inicio. El respaldo portátil v8 incluye el Diario, las recetas y
+las comidas guardadas, y acepta versiones anteriores.
+
+El escáner de comidas añade cámara, galería y revisión editable dentro del
+Diario. Consulta la [configuración y verificación de fotos](docs/DIARIO-FOTOS.md).
+
+Actividad reúne los registros de fuerza y cardio, y Progreso → Nutrición
+muestra la semana de ingesta, sesiones y peso. Registrar incluye código de
+barras, captura por etiqueta, listas, recetas, comidas frecuentes y dictado
+editable. [Configuración, referencias y verificación de la Fase 3](docs/DIARIO-ACTIVIDAD.md).
+
+El catálogo inicial usa datos por 100 g del Canadian Nutrient File, Health
+Canada, 2015. NexLift traduce los nombres y usa el catálogo como referencia
+independiente, sin garantía ni afiliación con Health Canada.
+[Fuente y condiciones](https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/nutrient-data/copyright-guidelines-canadian-nutrient-file.html).
+
+Para reproducir la revisión local, ejecuta `npm run db:generate`,
+`npm run build` y `node server/test/diary-browser.mjs after`. El recorrido usa
+PostgreSQL desechable, un navegador aislado de la red externa y cuentas
+sintéticas. Guarda las [capturas de 390 × 844](docs/fase-1-capturas/).
 
 ## 📱 Descripción
 
@@ -280,18 +306,16 @@ Compose y EasyPanel pendientes de validación. La baseline continúa PROVISIONAL
 git clone https://github.com/fernandosegrr/NexLift.git
 cd NexLift
 
-# Backend (Express)
-cd server
-npm install
-npx prisma generate
-npx prisma db push   # NUNCA `prisma migrate` — no hay carpeta migrations/, ver .agent/context.md
-npm run dev
-
-# Frontend (en otra terminal)
-cd client
-npm install
-npm run dev
+npm ci
+npm run db:generate
+npm run build
+npm run test:release:diary
 ```
+
+El arnés prepara y verifica una base local desechable. Para desarrollo
+interactivo usa `npm run dev:server` con un destino local ya preparado y
+`npm run dev:client` en otra terminal. Consulta el [runbook](docs/RELEASE-V4-RUNBOOK.md)
+para la identidad de ensayo y el job de migración.
 
 **URLs de desarrollo:**
 - Frontend: http://localhost:5173

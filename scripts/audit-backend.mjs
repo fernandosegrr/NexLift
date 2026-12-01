@@ -12,14 +12,23 @@ const root = new URL('../', import.meta.url), destination = new URL('server/audi
 const runtime = createRuntime({ prisma: {}, config: { jwtSecret: 'synthetic-inventory-secret', nodeEnv: 'test', offlineSyncEnabled: true, resolutionEnabled: true }, providers: fakeProviders() });
 const routes = buildRoutes(runtime.services);
 const sessionRoutes = new Set(['POST /api/auth/web-session', 'GET /api/auth/web-session', 'DELETE /api/auth/web-session', 'DELETE /api/workouts/rest-reminder']);
+const diaryRoutes = new Set([
+    'GET /api/diary/:date', 'PUT /api/diary/:date/preferences', 'PUT /api/diary/:date/day',
+    'PUT /api/diary/:date/creatine', 'POST /api/diary/:date/entries',
+    'POST /api/diary/:date/photo-analysis', 'POST /api/diary/:date/meal',
+    'GET /api/diary/:date/trends', 'PUT /api/diary/:date/activity/:type/:id', 'POST /api/diary/:date/barcode',
+    'GET /api/diary/:date/templates', 'POST /api/diary/:date/templates', 'DELETE /api/diary/:date/templates/:id',
+    'PUT /api/diary/:date/entries/:entryId/portion', 'DELETE /api/diary/:date/entries/:entryId',
+]);
 const original = await readBackendSource(), oldAst = ts.createSourceFile('index.js', original, ts.ScriptTarget.Latest, true);
 const received = new Set();
 function findOld(node) { if (ts.isCallExpression(node) && /^app\.(get|post|put|delete)$/.test(node.expression.getText(oldAst)) && node.arguments[0]?.text?.startsWith('/api/')) received.add(`${node.expression.name.text.toUpperCase()} ${node.arguments[0].text}`); ts.forEachChild(node, findOld); }
 findOld(oldAst);
 const operationSource = await readFile(new URL('server/src/routes/operations.js', root), 'utf8');
 for (const m of operationSource.matchAll(/app\.(get|post|put|delete)\('([^']+)'/g)) received.add(`${m[1].toUpperCase()} ${m[2]}`);
-assert.deepEqual(new Set([...routes.map(r => `${r.method} ${r.path}`).filter(key => !sessionRoutes.has(key)), 'GET /api/health', 'GET /api/ready']), received);
+assert.deepEqual(new Set([...routes.map(r => `${r.method} ${r.path}`).filter(key => !sessionRoutes.has(key)), 'GET /api/health', 'GET /api/ready']), new Set([...received, ...diaryRoutes]));
 for (const route of sessionRoutes) assert(routes.some(r => `${r.method} ${r.path}` === route), route);
+assert(routes.filter(route => diaryRoutes.has(`${route.method} ${route.path}`)).every(route => route.guards.some(guard => guard.kind === 'auth')));
 const clientFiles = [];
 async function walk(dir, prefix = 'client/src/') { for (const entry of await readdir(dir, { withFileTypes: true })) {
     if (entry.name === 'generated') continue;
@@ -79,7 +88,7 @@ for (const path of ['/api/health', '/api/ready']) inventory.push({ method: 'GET'
     postgresWrites: [], frontendSources: [], shortcuts: false });
 await mkdir(destination, { recursive: true });
 await writeFile(new URL('api-inventory.json', destination), JSON.stringify({ generatedAt: new Date().toISOString(), declaredEndpoints: inventory.length,
-    receivedEndpoints: received.size, coverage: '100% received routes preserved + 3 disabled web-session rehearsal routes + generation-scoped reminder cancellation', implicit: ['HEAD for GET', 'CORS OPTIONS'],
+    receivedEndpoints: received.size, coverage: 'Received routes, web-session rehearsal, reminder cancellation and authenticated Diario routes', implicit: ['HEAD for GET', 'CORS OPTIONS'],
     delegatedContracts: ['server/src/routes/workouts.js', 'server/src/routes/importRoutine.js', 'server/src/routes/updateRoutine.js', 'server/src/routes/backup.js', 'server/src/routes/operations.js', 'packages/shared/src/contracts/'],
     routes: inventory }, null, 2) + '\n');
 await writeFile(new URL('API-MATRIX.md', destination), '# Matriz API de Fase 9\n\nGenerada por `node scripts/audit-backend.mjs` desde las rutas ejecutables. ' +

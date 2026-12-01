@@ -4,7 +4,7 @@ import RemoteStatus from '../components/ui/RemoteStatus';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
-    Flame, Target, Trophy, Calendar, Play,
+    Flame, Target, Trophy, Calendar, Play, BookOpen, ArrowUpRight,
     ChevronRight, Dumbbell, TrendingUp, Coffee, CheckCircle2, Loader2, ArrowRight, AlertTriangle
 } from 'lucide-react';
 import { api } from '../services/api';
@@ -63,6 +63,7 @@ export default function Dashboard() {
     const loading = remote.isPending;
     const loadError = remote.isError;
     const [todayCheckin, setTodayCheckin] = useState({ creatineTaken: false, dietCompliant: false, zeroLiquidCalories: false });
+    const [savingHabit, setSavingHabit] = useState(false);
     useEffect(() => { if (payload?.todayCheckin) setTodayCheckin(payload.todayCheckin); }, [payload]);
     const [showHeatmap, setShowHeatmap] = useState(false);
     const [loggingRest, setLoggingRest] = useState(false);
@@ -192,17 +193,21 @@ export default function Dashboard() {
     };
 
     const handleToggleHabit = async (field) => {
+        if (savingHabit) return;
+        setSavingHabit(true);
         const nextVal = !todayCheckin[field];
         const prevCheckin = todayCheckin;
         const updatedCheckin = { ...todayCheckin, [field]: nextVal };
 
         setTodayCheckin(updatedCheckin);
         try {
-            await api.updateDailyCheckin({ [field]: nextVal });
+            setTodayCheckin(await api.updateDailyCheckin({ date: todayStr, [field]: nextVal }));
         } catch (error) {
             console.error('Failed to update daily checkin:', error);
             setTodayCheckin(prevCheckin);
             toast.error('No se pudo actualizar el hábito');
+        } finally {
+            setSavingHabit(false);
         }
     };
 
@@ -218,12 +223,12 @@ export default function Dashboard() {
         return (
             <div className="flex flex-col items-center justify-center h-[60vh] px-6 text-center space-y-3">
                 <AlertTriangle size={32} className="text-[var(--warning)]" />
-                <p className="font-bold text-lg">No se pudo cargar el dashboard</p>
+                <p className="font-bold text-lg">No se pudo cargar Inicio</p>
                 <p className="text-sm text-[var(--text-secondary)]">Revisa tu conexión e intenta de nuevo</p>
                 <button
                     type="button"
                     onClick={() => window.location.reload()}
-                    className="mt-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-white font-semibold text-sm active:scale-95"
+                    className="mt-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-semibold text-sm active:scale-95"
                 >
                     Reintentar
                 </button>
@@ -232,15 +237,11 @@ export default function Dashboard() {
     }
 
     const isRestToday = !!nextDay?.isRestDay;
-    const greeting = isRestToday
-        ? 'Día de recuperación'
-        : '¡A entrenar!';
-
     const statsCards = [
-        { icon: Flame, value: displayStreak, label: 'Racha', colorClass: 'text-orange-500', delay: 0 },
-        { icon: Target, value: stats?.totalWorkouts || 0, label: 'Sesiones', colorClass: 'text-cyan-400', delay: 50 },
-        { icon: Trophy, value: stats?.totalPRs || 0, label: 'PRs', colorClass: 'text-yellow-500', delay: 100 },
-        { icon: Calendar, value: stats?.trainingDaysLast30 || 0, label: 'Mes', colorClass: 'text-green-500', delay: 150 }
+        { icon: Flame, value: displayStreak, label: 'Racha' },
+        { icon: Target, value: stats?.totalWorkouts || 0, label: 'Sesiones' },
+        { icon: Trophy, value: stats?.totalPRs || 0, label: 'PRs' },
+        { icon: Calendar, value: stats?.trainingDaysLast30 || 0, label: 'Mes' }
     ];
 
     const phaseChip = activeRoutine?.phase && PHASE_CHIP[activeRoutine.phase]
@@ -249,181 +250,86 @@ export default function Dashboard() {
 
     const intensityColors = [
         'bg-[var(--border)]',
-        'bg-green-900',
-        'bg-green-600',
-        'bg-green-400'
+        'bg-[var(--primary)]/45',
+        'bg-[var(--primary)]/72',
+        'bg-[var(--primary)]'
     ];
 
     return (
-        <div className="space-y-5 animate-fade-in max-w-2xl mx-auto pb-4">
+        <div className="home-screen space-y-3 animate-fade-in max-w-2xl mx-auto pb-4">
             <RemoteStatus fetching={remote.isFetching} stale={remote.isStale} error={remote.error} updatedAt={remote.dataUpdatedAt} retry={() => { void remote.refetch(); }} />
-            {/* Header */}
-            <div className="pt-2 px-1">
-                <p className="text-[var(--text-secondary)] text-sm">
-                    {user?.firstName ? `Hola, ${user.firstName}` : 'Bienvenido de nuevo'}
-                </p>
-                <h1 className="text-2xl font-bold mt-1">
-                    {greeting} {isRestToday ? '☕' : '💪'}
-                </h1>
+            <div className="home-heading">
+                <h1>{user?.firstName ? `Hola, ${user.firstName}` : 'Inicio'}</h1>
+                <p><time dateTime={todayStr}>{new Intl.DateTimeFormat('es-MX', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'America/Mexico_City' }).format(new Date())}</time></p>
             </div>
 
-            {/* Active Routine Card - Hero */}
             {activeRoutine ? (
-                <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[var(--primary)] to-purple-900 p-6 shadow-lg">
-                    <div className="absolute inset-0 bg-black/10" />
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/15 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2" />
-                    <div className="absolute bottom-0 left-0 w-24 h-24 bg-white/10 rounded-full blur-xl translate-y-1/2 -translate-x-1/2" />
-
-                    <div className="relative z-10">
-                        <div className="flex items-center gap-2 mb-1 flex-wrap">
-                            <p className="text-white/80 text-xs font-semibold tracking-wider">RUTINA ACTIVA</p>
-                            {activeRoutine.source === 'ai' && (
-                                <span className="bg-white/20 text-white text-[10px] px-2 py-0.5 rounded-full font-bold tracking-wide">IA</span>
-                            )}
-                            {phaseChip && (
-                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${phaseChip.className}`}>
-                                    {phaseChip.label}
-                                    {activeRoutine.currentWeek ? ` · sem. ${activeRoutine.currentWeek}` : ''}
-                                </span>
+                <section className="home-workout">
+                    <div className="home-workout-meta">
+                        <span><Dumbbell size={15} aria-hidden /> {activeRoutine.name}</span>
+                        {phaseChip && <span>{phaseChip.label}{activeRoutine.currentWeek ? ` · sem. ${activeRoutine.currentWeek}` : ''}</span>}
+                    </div>
+                    <h2>{isRestToday ? 'Día de descanso' : nextDay?.dayName || 'Tu entrenamiento'}</h2>
+                    {nextDay && !isRestToday ? (
+                        <div className="home-workout-footer">
+                            <p>{nextDay.exercises?.length || 0} ejercicios{nextDay.splitLabel ? ` · ${nextDay.splitLabel}` : ''}</p>
+                            <Link to={`/workout/${nextDay.id}`} onPointerEnter={prefetchWorkoutChunk} onFocus={prefetchWorkoutChunk}>
+                                <Play size={15} fill="currentColor" aria-hidden /> {isTodayLogged ? 'Ver sesión' : 'Entrenar'}
+                            </Link>
+                        </div>
+                    ) : nextDay ? (
+                        <div className="home-workout-footer">
+                            {isTodayLogged ? <p><CheckCircle2 size={17} aria-hidden /> Descanso registrado</p> : (
+                                <button type="button" onClick={handleLogRest} disabled={loggingRest}>
+                                    {loggingRest ? <Loader2 size={16} className="animate-spin" /> : <Coffee size={16} aria-hidden />}
+                                    {loggingRest ? 'Registrando…' : 'Confirmar descanso'}
+                                </button>
                             )}
                         </div>
-                        <h2 className="text-xl font-bold text-white mb-4">
-                            {activeRoutine.name}
-                        </h2>
-
-                        {nextDay ? (
-                            nextDay.isRestDay ? (
-                                <div className="bg-white/20 backdrop-blur-md rounded-xl p-4 border border-white/10">
-                                    <div className="flex items-center justify-between mb-3">
-                                        <div>
-                                            <p className="text-white/70 text-xs font-medium">HOY</p>
-                                            <p className="text-white font-semibold flex items-center gap-2 mt-1">
-                                                <Coffee size={18} /> Día de descanso
-                                            </p>
-                                        </div>
-                                        {isTodayLogged && (
-                                            <div className="bg-green-500/30 text-green-100 px-3 py-1.5 rounded-full text-xs flex items-center gap-1 font-medium border border-green-400/30">
-                                                <CheckCircle2 size={14} /> Registrado
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {!isTodayLogged && (
-                                        <button
-                                            type="button"
-                                            onClick={handleLogRest}
-                                            disabled={loggingRest}
-                                            className="w-full bg-white text-[var(--primary)] py-2.5 rounded-lg font-semibold text-sm hover:bg-white/95 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-70 shadow-lg"
-                                        >
-                                            {loggingRest ? (
-                                                <>
-                                                    <Loader2 size={16} className="animate-spin" />
-                                                    <span>Registrando...</span>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <CheckCircle2 size={16} />
-                                                    <div className="flex flex-col items-start">
-                                                        <span>Confirmar descanso</span>
-                                                        <span className="text-xs opacity-70">Mantiene tu racha</span>
-                                                    </div>
-                                                </>
-                                            )}
-                                        </button>
-                                    )}
-
-                                    {isTodayLogged && (
-                                        <p className="text-white/70 text-xs text-center mt-2">
-                                            ¡Disfruta tu recuperación! Mañana será otro día.
-                                        </p>
-                                    )}
-                                </div>
-                            ) : (
-                                <Link
-                                    to={`/workout/${nextDay.id}`}
-                                    onPointerEnter={prefetchWorkoutChunk}
-                                    onFocus={prefetchWorkoutChunk}
-                                    className="flex items-center justify-between bg-white/20 backdrop-blur-md rounded-xl p-4 hover:bg-white/30 active:scale-[0.98] transition-all border border-white/10"
-                                >
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-white/70 text-xs font-medium">
-                                            {isTodayLogged ? 'HOY · YA REGISTRASTE' : 'HOY'}
-                                        </p>
-                                        <p className="text-white font-bold text-lg mt-1 break-words">{nextDay.dayName}</p>
-                                        <p className="text-white/80 text-sm">
-                                            {nextDay.exercises?.length || 0} ejercicio{(nextDay.exercises?.length || 0) === 1 ? '' : 's'}
-                                            {nextDay.splitLabel ? ` · ${nextDay.splitLabel}` : ''}
-                                        </p>
-                                    </div>
-                                    <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-xl shrink-0 ml-3" aria-hidden>
-                                        <Play size={22} className="text-[var(--primary)] ml-1" fill="currentColor" />
-                                    </div>
-                                </Link>
-                            )
-                        ) : activeRoutine.source === 'ai' && aiTodayLoading ? (
-                            <div className="bg-white/10 backdrop-blur-md rounded-xl p-4 border border-white/10 h-[76px] animate-pulse" />
-                        ) : activeRoutine.source !== 'ai' && activeRoutine.days?.length > 0 ? (
-                            <div className="bg-white/10 rounded-xl p-4 border border-white/10 text-center text-white/80 text-sm space-y-2">
-                                <p>Hoy no hay ningún día de esta rutina asignado.</p>
-                                <Link
-                                    to={`/routines/${activeRoutine.id}/edit`}
-                                    className="inline-block text-white font-semibold underline underline-offset-2"
-                                >
-                                    Asignar día de la semana
-                                </Link>
-                            </div>
-                        ) : null}
-                    </div>
-                </div>
+                    ) : activeRoutine.source === 'ai' && aiTodayLoading ? (
+                        <p role="status">Cargando entrenamiento…</p>
+                    ) : (
+                        <div className="home-workout-footer">
+                            <p>Hoy no hay una sesión asignada.</p>
+                            <Link to={activeRoutine.source === 'ai' ? '/routines' : `/routines/${activeRoutine.id}/edit`}>Ver rutina <ArrowRight size={15} aria-hidden /></Link>
+                        </div>
+                    )}
+                </section>
             ) : (
-                <Link
-                    to="/routines"
-                    className="relative block rounded-2xl overflow-hidden bg-gradient-to-br from-[var(--bg-card)] to-[var(--bg-dark)] p-6 text-center hover:from-[var(--primary)]/10 hover:to-[var(--bg-card)] transition-all border border-[var(--border)] group"
-                >
-                    <div className="absolute top-0 right-0 w-24 h-24 bg-[var(--primary)]/5 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2 group-hover:bg-[var(--primary)]/10 transition-colors" />
-
-                    <div className="relative z-10">
-                        <div className="w-16 h-16 mx-auto bg-[var(--primary)]/10 rounded-2xl flex items-center justify-center mb-3 group-hover:bg-[var(--primary)]/20 transition-colors">
-                            <Dumbbell size={32} className="text-[var(--primary)]" />
-                        </div>
-                        <p className="font-bold text-lg mb-1">Sin rutina activa</p>
-                        <p className="text-sm text-[var(--text-secondary)] mb-4">
-                            Selecciona una rutina para comenzar a trackear tu progreso
-                        </p>
-                        <div className="inline-flex items-center gap-2 text-[var(--primary)] font-medium text-sm group-hover:gap-3 transition-all">
-                            <span>Explorar rutinas</span>
-                            <ArrowRight size={16} />
-                        </div>
-                    </div>
-                </Link>
+                <section className="home-workout">
+                    <div className="home-workout-meta"><span><Dumbbell size={16} aria-hidden /> Entrenamiento</span></div>
+                    <h2>Sin rutina activa</h2>
+                    <div className="home-workout-footer"><Link to="/routines">Explorar rutinas <ArrowRight size={16} aria-hidden /></Link></div>
+                </section>
             )}
 
             {/* Stats Grid */}
-            <div className="grid grid-cols-4 gap-3">
-                {statsCards.map(({ icon: Icon, value, label, colorClass, delay }, i) => (
-                    <div
-                        key={i}
-                        className="bg-[var(--bg-card)] rounded-xl p-3 text-center hover:bg-[var(--bg-card-hover)] transition-all animate-fade-in border border-[var(--border)]"
-                        style={{ animationDelay: `${delay}ms` }}
-                    >
-                        <Icon size={20} className={`mx-auto ${colorClass} mb-1.5`} aria-hidden />
-                        <p className="text-xl font-bold tabular-nums">{value}</p>
+            <div className="home-stats">
+                {statsCards.map(({ icon: Icon, value, label }) => (
+                    <div key={label} className="home-stat">
+                        <p className="home-stat-number tabular-nums"><Icon size={15} aria-hidden />{value}</p>
                         <p className="text-xs text-[var(--text-secondary)] mt-0.5">{label}</p>
                     </div>
                 ))}
             </div>
 
+            <Link to="/diary" className="home-diary">
+                <BookOpen size={19} aria-hidden />
+                <strong>Diario</strong>
+                <ArrowUpRight size={17} aria-hidden />
+            </Link>
+
             {/* Daily Check-in — Hábitos rápidos (1 toque) */}
-            <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2.5">
+            <div className="bg-[var(--bg-card)] rounded-2xl p-3 space-y-2">
                 <div className="flex items-center justify-between">
                     <p className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
-                        Check-in de Hoy
+                        Check-in de hoy
                     </p>
                     <span className="text-[11px] font-medium text-[var(--text-secondary)] tabular-nums">
                         {[todayCheckin.creatineTaken, todayCheckin.dietCompliant, todayCheckin.zeroLiquidCalories].filter(Boolean).length}/3
                     </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 divide-x divide-[var(--border)]">
                     {[
                         { key: 'creatineTaken', label: 'Creatina 5g', shortDesc: 'Suplemento' },
                         { key: 'dietCompliant', label: 'Plato 50% Prot.', shortDesc: 'Máx 2 tortillas' },
@@ -436,11 +342,12 @@ export default function Dashboard() {
                                 type="button"
                                 role="switch"
                                 aria-checked={active}
+                                disabled={savingHabit}
                                 onClick={() => handleToggleHabit(key)}
-                                className={`flex flex-col items-start justify-between rounded-xl p-2.5 text-left transition-all active:scale-95 border ${
+                                className={`flex flex-col items-start justify-between p-2 min-h-[54px] text-left transition-all active:scale-95 ${
                                     active
-                                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 shadow-sm'
-                                        : 'bg-[var(--bg-dark)] border-[var(--border)] text-[var(--text-secondary)] hover:border-white/20'
+                                        ? 'text-emerald-300'
+                                        : 'text-[var(--text-secondary)] hover:bg-white/5'
                                 }`}
                             >
                                 <div className="flex items-center justify-between w-full mb-1">
@@ -462,17 +369,12 @@ export default function Dashboard() {
             </div>
 
             {/* Volumen semanal — kg×reps (tonelaje), no peso corporal */}
-            <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-xl p-4 flex items-center gap-3">
-                <div className="w-11 h-11 rounded-xl bg-[var(--primary)]/20 flex items-center justify-center shrink-0">
-                    <Dumbbell size={20} className="text-[var(--primary)]" aria-hidden />
-                </div>
-                <div className="overflow-hidden">
-                    <p className="text-xs text-[var(--text-secondary)]">Volumen esta semana</p>
-                    <p className="font-bold text-lg tabular-nums">
-                        {(stats?.weeklyVolume || 0).toLocaleString('es')}
-                        <span className="text-sm font-semibold text-[var(--text-secondary)] ml-1">kg×reps</span>
-                    </p>
-                </div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-[var(--border)] px-1 py-2.5">
+                <p className="text-sm text-[var(--text-secondary)]">Volumen esta semana</p>
+                <p className="font-bold text-lg tabular-nums">
+                    {(stats?.weeklyVolume || 0).toLocaleString('es')}
+                    <span className="text-xs font-semibold text-[var(--text-secondary)] ml-1">kg×reps</span>
+                </p>
             </div>
 
             {/* Plateau */}
@@ -497,7 +399,7 @@ export default function Dashboard() {
                 <button
                     type="button"
                     onClick={() => setShowHeatmap(!showHeatmap)}
-                    className="w-full flex items-center justify-between mb-4 hover:opacity-80 transition-opacity"
+                    className="w-full min-h-[44px] flex items-center justify-between mb-2 hover:opacity-80 transition-opacity"
                     aria-expanded={showHeatmap}
                 >
                     <span className="font-semibold flex items-center gap-2">

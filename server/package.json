@@ -11,6 +11,8 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "test": "node --test src/logic.test.js src/services/aiRoutineService.test.js",
+    "test:diary-photo": "node --test src/modules/diary/photoAnalysis.test.js",
+    "test:diary-quick": "node --test src/modules/diary/phase3.test.js",
     "test:integration": "node test/run-routine-integration.mjs",
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
@@ -77,6 +79,7 @@
     "node-fetch": "^3.3.2",
     "openai": "^6.45.0",
     "qs": "6.16.1",
+    "sharp": "0.35.6",
     "web-push": "^3.6.7"
   },
   "devDependencies": {

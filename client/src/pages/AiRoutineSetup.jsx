@@ -119,7 +119,7 @@ export default function AiRoutineSetup() {
                                 <button
                                     key={n}
                                     onClick={() => { setDaysPerWeek(n); setStep(3); }}
-                                    className={`py-5 rounded-xl font-bold text-lg border transition-colors ${daysPerWeek === n ? 'bg-[var(--primary)] text-white border-[var(--primary)]' : 'bg-[var(--bg-card)] border-[var(--border)] hover:border-[var(--primary)]/40'
+                                    className={`py-5 rounded-xl font-bold text-lg border transition-colors ${daysPerWeek === n ? 'bg-[var(--primary)] text-[var(--on-primary)] border-[var(--primary)]' : 'bg-[var(--bg-card)] border-[var(--border)] hover:border-[var(--primary)]/40'
                                         }`}
                                 >
                                     {n}
@@ -147,7 +147,7 @@ export default function AiRoutineSetup() {
                                     >
                                         <div className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${selected ? 'bg-[var(--primary)] border-[var(--primary)]' : 'border-[var(--border)]'
                                             }`}>
-                                            {selected && <Check size={14} className="text-white" />}
+                                            {selected && <Check size={14} className="text-[var(--on-primary)]" />}
                                         </div>
                                         <span className="text-sm font-medium">{eq.label}</span>
                                     </button>
@@ -157,7 +157,7 @@ export default function AiRoutineSetup() {
                         <button
                             onClick={() => setStep(4)}
                             disabled={equipment.length === 0}
-                            className="w-full py-4 bg-[var(--primary)] text-white font-bold rounded-xl shadow-lg shadow-[var(--primary)]/20 disabled:opacity-40"
+                            className="w-full py-4 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl shadow-lg shadow-[var(--primary)]/20 disabled:opacity-40"
                         >
                             Continuar
                         </button>
@@ -196,7 +196,7 @@ export default function AiRoutineSetup() {
                         <button
                             onClick={handleSubmit}
                             disabled={saving || !experienceLevel}
-                            className="w-full py-4 bg-[var(--primary)] text-white font-bold rounded-xl shadow-lg shadow-[var(--primary)]/20 disabled:opacity-40 flex items-center justify-center gap-2"
+                            className="w-full py-4 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl shadow-lg shadow-[var(--primary)]/20 disabled:opacity-40 flex items-center justify-center gap-2"
                         >
                             {saving ? <Loader2 className="animate-spin" size={20} /> : 'Crear mi rutina IA'}
                         </button>

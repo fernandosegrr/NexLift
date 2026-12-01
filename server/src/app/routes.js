@@ -12,13 +12,14 @@ import { registerRoutes as bodyTracking } from '../modules/bodyTracking/routes.j
 import { registerRoutes as goals } from '../modules/goals/routes.js';
 import { registerRoutes as backups } from '../modules/backups/routes.js';
 import { registerRoutes as coach } from '../modules/coach/routes.js';
+import { registerRoutes as diary } from '../modules/diary/routes.js';
 import { createHash } from 'node:crypto';
 import { authInputError } from '../modules/auth/validation.js';
 
 export function buildRoutes(services) {
     const routes = [];
     for (const [domain, register] of Object.entries({ auth, routines, mesocycles, exercises, ai, workouts, operations,
-        shortcuts, notifications, training, bodyTracking, goals, backups, coach })) {
+        shortcuts, notifications, training, bodyTracking, goals, backups, coach, diary })) {
         const app = Object.fromEntries(['get', 'post', 'put', 'delete'].map(method => [method, (path, ...handlers) => {
             const handler = handlers.pop();
             if (typeof handler !== 'function' || handlers.some(guard => !['auth', 'rate'].includes(guard?.kind))) throw new Error('Invalid route definition');
@@ -30,7 +31,8 @@ export function buildRoutes(services) {
     const expensive = new Map([
         ['/api/auth/avatar', 12], ['/api/routines/import', 12], ['/api/backup/import', 6], ['/api/backup/run', 6],
         ['/api/backup/export', 12], ['/api/push/subscribe', 30], ['/api/push/test-creatine', 6],
-        ['/api/ai-routine/setup', 12], ['/api/ai-routine/reshuffle/:routineDayId', 12], ['/api/body', 60], ['/api/body/log', 60]
+        ['/api/ai-routine/setup', 12], ['/api/ai-routine/reshuffle/:routineDayId', 12], ['/api/body', 60], ['/api/body/log', 60],
+        ['/api/diary/:date/photo-analysis', 12], ['/api/diary/:date/barcode', 45],
     ]);
     for (const route of routes) {
         if (route.domain === 'auth') {

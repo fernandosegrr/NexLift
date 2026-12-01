@@ -329,7 +329,7 @@ export default function BodyTracking() {
                 <button
                     type="button"
                     onClick={() => { void fetchData(); }}
-                    className="mt-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-white font-semibold text-sm active:scale-95"
+                    className="mt-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-semibold text-sm active:scale-95"
                 >
                     Reintentar
                 </button>
@@ -360,8 +360,8 @@ export default function BodyTracking() {
                 {/* Weight Card */}
                 <div className="bg-gradient-to-br from-[var(--bg-card)] to-[#1a1a2e] rounded-xl p-4 border border-[var(--border)]">
                     <div className="flex items-center gap-2 mb-2">
-                        <div className="w-8 h-8 rounded-lg bg-purple-500/20 flex items-center justify-center">
-                            <Scale size={16} className="text-purple-400" />
+                        <div className="w-8 h-8 rounded-lg bg-[var(--primary)]/20 flex items-center justify-center">
+                            <Scale size={16} className="text-[var(--primary)]" />
                         </div>
                         <span className="text-xs text-[var(--text-secondary)]">Peso Actual</span>
                     </div>
@@ -649,7 +649,7 @@ export default function BodyTracking() {
                         type="button"
                         onClick={handleSubmit}
                         disabled={saving || !canSubmit}
-                        className="w-full bg-gradient-to-r from-[var(--primary)] to-purple-600 text-white py-3 rounded-xl font-semibold flex items-center justify-center gap-2 disabled:opacity-50 hover:brightness-110 transition-all shadow-lg shadow-purple-500/20 active:scale-[0.98]"
+                        className="w-full bg-[var(--primary)] text-[var(--on-primary)] py-3 rounded-xl font-semibold flex items-center justify-center gap-2 disabled:opacity-50 hover:brightness-110 transition-all active:scale-[0.98]"
                     >
                         {saving ? (
                             <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -677,7 +677,7 @@ export default function BodyTracking() {
                                 type="button"
                                 onClick={() => setActiveChart(tab.key)}
                                 className={`flex-1 flex items-center justify-center gap-1 py-2 text-xs rounded-md transition-all ${activeChart === tab.key
-                                    ? 'bg-[var(--primary)] text-white'
+                                    ? 'bg-[var(--primary)] text-[var(--on-primary)]'
                                     : 'text-[var(--text-secondary)] hover:text-white'
                                     }`}
                             >

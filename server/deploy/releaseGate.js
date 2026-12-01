@@ -1,18 +1,28 @@
-// Preparation only: not imported by index.js or the production Dockerfile.
+// Read-only schema gate shared by release startup and preflight.
 import { readFile } from 'node:fs/promises';
 import { compareCatalog, loadDeclared } from '../audit/postgresql/audit-tools.mjs';
 import { readMigrationHistory, migrationFiles } from '../src/services/migrationHistory.js';
-import { BackupError } from '../src/services/backupFormat.js';
+import { BackupError, HAS_COACH, HAS_DIARY, HAS_QUICK_DIARY } from '../src/services/backupFormat.js';
 import { hasHistoryPersistence } from '../src/services/historyPersistence.js';
 
 export function businessCatalog(catalog) {
     return Object.fromEntries(Object.entries(catalog).map(([key,rows])=>[key,rows.filter(r=>
         r.table!=='_prisma_migrations' && !(key==='tables' && r.name==='_prisma_migrations'))]));
 }
+export async function expectedReleaseCatalog() {
+    if (!hasHistoryPersistence) return loadDeclared().catalog;
+    const { catalog } = JSON.parse(await readFile(new URL('../audit/database/declared-catalog.json', import.meta.url), 'utf8'));
+    const extensions = JSON.parse(await readFile(new URL('./release-catalog-extensions.json', import.meta.url), 'utf8'));
+    const active = [
+        HAS_COACH && extensions.coach,
+        HAS_DIARY && extensions.diary,
+        HAS_QUICK_DIARY && extensions.activityAndQuickLog,
+    ].filter(value => value !== false);
+    return Object.fromEntries(Object.entries(catalog).map(([section, rows]) =>
+        [section, rows.concat(active.flatMap(extension => extension[section]))]));
+}
 export async function assertSchemaReady(prisma,{files,expected}={}) {
-    expected ??= hasHistoryPersistence
-        ? JSON.parse(await readFile(new URL('../audit/database/declared-catalog.json', import.meta.url), 'utf8')).catalog
-        : loadDeclared().catalog;
+    expected ??= await expectedReleaseCatalog();
     files ??= await migrationFiles();
     const source=await readFile(new URL('../audit/postgresql/catalog.sql',import.meta.url),'utf8');
     const query=source.slice(source.indexOf('WITH tables AS'),source.lastIndexOf('COMMIT;'));

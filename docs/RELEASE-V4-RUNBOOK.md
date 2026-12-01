@@ -5,6 +5,7 @@
 > No se autorizaron migraciones persistentes, acceso al panel ni restauraciones
 > destructivas. Las precondiciones de esquema/configuración siguen siendo obligatorias.
 > El resto del documento conserva los gates y procedimientos de preparación.
+> El ensayo de Diario Fase 2 → Fase 3 está en la [revisión local de actualización y recuperación](REVISION-FINAL-DIARIO.md).
 
 **Publicación de main y posible autodespliegue autorizados por el propietario.**
 La ejecución manual de migraciones persistentes y los cambios al panel siguen fuera

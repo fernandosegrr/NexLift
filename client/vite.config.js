@@ -26,6 +26,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return
+          if (id.includes('@zxing')) {
+            return 'barcode-decoder'
+          }
           if (id.includes('recharts') || id.includes('d3-') || id.includes('victory')) {
             return 'recharts'
           }

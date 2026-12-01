@@ -75,9 +75,83 @@ model User {
   coachConfigs      CoachExerciseConfig[]
   coachMeasurements CoachMeasurement[]
   coachSuggestions  CoachSuggestion[]
+  diaryDays         DiaryDay[]
+  diaryPreferences  DiaryPreferences?
+  diaryReceipts     DiaryEntryReceipt[]
+  diaryMealTemplates DiaryMealTemplate[]
 
   @@index([email])
   @@index([username])
+}
+
+model DiaryDay {
+  id          String      @id @default(cuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date        String      @db.VarChar(10)
+  waterMl     Int         @default(0)
+  steps       Int?
+  notes       String      @default("")
+  supplements String[]
+  closed      Boolean     @default(false)
+  entries     DiaryEntry[]
+
+  @@unique([userId, date])
+}
+
+model DiaryEntry {
+  id          String   @id
+  dayId       String
+  day         DiaryDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  meal        String
+  name        String
+  grams       Float
+  baseGrams   Float
+  kcal        Float
+  protein     Float
+  carbs       Float
+  fat         Float
+  foodKey     String?
+  source      String?
+  barcode     String?
+  createdAt   DateTime @default(now())
+
+  @@index([dayId, createdAt])
+}
+
+model DiaryPreferences {
+  id       String   @id @default(cuid())
+  userId   String   @unique
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cupMl    Int      @default(250)
+  sections String[]
+  kcal     Int?
+  protein  Int?
+  carbs    Int?
+  fat      Int?
+  energyProfile Json?
+}
+
+model DiaryMealTemplate {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  kind      String
+  servings  Int
+  items     Json
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model DiaryEntryReceipt {
+  id       String @id
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hash     String
+
+  @@index([userId])
 }
 
 // ==================== CARDIO (sesiones por tramos, no series de fuerza) ====================
@@ -243,6 +317,7 @@ model WorkoutLog {
   originRoutineDayId String?
   sets        SetLog[]
   notes       String?
+  durationMin Float?
 
   @@index([exerciseId])
   @@index([date])

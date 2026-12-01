@@ -11,6 +11,7 @@ import './index.css';
 
 // Lazy: páginas de la app (y Dashboard) se cargan al navegar
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Diary = lazy(() => import('./pages/Diary'));
 const Routines = lazy(() => import('./pages/Routines'));
 const RoutineDetail = lazy(() => import('./pages/RoutineDetail'));
 const Workout = lazy(() => import('./pages/Workout'));
@@ -78,6 +79,7 @@ function AppRoutes() {
       {/* Protected routes */}
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
         <Route index element={<Dashboard />} />
+        <Route path="diary" element={<Diary />} />
         <Route path="routines" element={<Routines />} />
         <Route path="routines/:id" element={<RoutineDetail />} />
         <Route path="routines/:id/edit" element={<EditRoutine />} />

@@ -55,7 +55,7 @@ export default function GoalSection() {
     if (loading) {
         return (
             <div className="flex items-center justify-center py-12">
-                <Loader2 className="w-8 h-8 animate-spin text-purple-400" />
+                <Loader2 className="w-8 h-8 animate-spin text-[var(--primary)]" />
             </div>
         );
     }
@@ -68,7 +68,7 @@ export default function GoalSection() {
                 <button
                     type="button"
                     onClick={() => window.location.reload()}
-                    className="px-4 py-2 bg-purple-500 text-white rounded-xl text-sm font-medium"
+                    className="px-4 py-2 bg-[var(--primary)] text-[var(--on-primary)] rounded-xl text-sm font-medium"
                 >
                     Reintentar
                 </button>
@@ -80,7 +80,7 @@ export default function GoalSection() {
         <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                    <Target className="w-5 h-5 text-purple-400 shrink-0" aria-hidden />
+                    <Target className="w-5 h-5 text-[var(--primary)] shrink-0" aria-hidden />
                     <div>
                         <h2 className="text-lg font-bold">Mis Objetivos</h2>
                         {goals.length > 0 && (
@@ -94,7 +94,7 @@ export default function GoalSection() {
                 <button
                     type="button"
                     onClick={() => navigate('/goals/new')}
-                    className="flex items-center gap-1.5 px-3 py-2 bg-purple-500 text-white text-sm font-medium rounded-xl hover:bg-purple-600 transition-colors shadow-lg shadow-purple-500/25 shrink-0"
+                    className="flex items-center gap-1.5 px-3 py-2 bg-[var(--primary)] text-[var(--on-primary)] text-sm font-medium rounded-xl hover:brightness-110 transition-colors shrink-0"
                 >
                     <Plus size={16} />
                     Nuevo
@@ -111,7 +111,7 @@ export default function GoalSection() {
                     <button
                         type="button"
                         onClick={() => navigate('/goals/new')}
-                        className="px-5 py-2.5 bg-purple-500 text-white rounded-xl font-medium hover:bg-purple-600 transition-colors"
+                        className="px-5 py-2.5 bg-[var(--primary)] text-[var(--on-primary)] rounded-xl font-medium hover:brightness-110 transition-colors"
                     >
                         Crear primer objetivo
                     </button>

@@ -1,8 +1,6 @@
-import { ENTITY_NAMES, COACH_ENTITIES, HAS_COACH, fieldsFor, sealBackup, validateBackup, checksum, BackupError, jsonCopy, USER_FIELDS, HAS_HISTORY_FIELDS } from './backupFormat.js';
+import { BACKUP_VERSION, ENTITY_NAMES, fieldsFor, sealBackup, validateBackup, checksum, BackupError, jsonCopy, USER_FIELDS, HAS_HISTORY_FIELDS, HAS_QUICK_DIARY, QUICK_DIARY_FIELDS } from './backupFormat.js';
 
-function upgradeVersion4(input) {
-    const original = validateBackup(input); // Check ORIGINAL checksum before transformation.
-    if (!HAS_HISTORY_FIELDS || original.backupSchemaVersion !== 4) return original;
+function addHistoryContext(original) {
     const data = original.data, owner = original.source.userId;
     const exercises = new Map(data.Exercise.map(e => [e.id, e]));
     const days = new Map(data.RoutineDay.map(d => [d.id, d]));
@@ -13,26 +11,28 @@ function upgradeVersion4(input) {
         exerciseNameSnapshot: exercises.get(log.exerciseId).name, muscleGroupSnapshot: null,
         isUnilateralSnapshot: null, snapshotSource: 'legacy-observed', contextCapturedAt: original.generatedAt, originRoutineId: null, originRoutineDayId: null });
     for (const pr of data.PersonalRecord) pr.sourceExerciseId = null;
-    if (HAS_COACH) for (const name of COACH_ENTITIES) data[name] = [];
-    return validateBackup(sealBackup(data, { generatedAt: original.generatedAt, identifier: original.source.identifier,
-        compatibility: { format: 4, historicalContext: 'Observed label only; original attributes and plan unknown.' } }));
+    return { format: 4, historicalContext: 'Observed label only; original attributes and plan unknown.' };
 }
 
-// Only the two formats emitted by this repository are recognized. Never edit the input.
 export function readBackup(input) {
     if (input?.backupSchemaVersion != null) {
-        // Verify the original seal before adding empty Coach collections to older backups.
+        // Verify the original seal and fields before adding absent collections.
         let original = validateBackup(input);
-        if (HAS_COACH && original.backupSchemaVersion < 6) {
-            for (const name of COACH_ENTITIES) original.data[name] = [];
-            if (original.backupSchemaVersion === 4) {
-                const legacy = upgradeVersion4(input);
-                for (const name of COACH_ENTITIES) legacy.data[name] = [];
-                original = legacy;
+        const omitted = {};
+        if (original.backupSchemaVersion < BACKUP_VERSION) {
+            const compatibility = HAS_HISTORY_FIELDS && original.backupSchemaVersion === 4 ? addHistoryContext(original) : original.compatibility;
+            for (const name of ENTITY_NAMES) original.data[name] ??= [];
+            if (HAS_QUICK_DIARY && original.backupSchemaVersion < 8) {
+                for (const [name, fields] of Object.entries(QUICK_DIARY_FIELDS)) {
+                    for (const row of original.data[name]) {
+                        for (const field of fields) row[field] = null;
+                        omitted[`${name}:${row.id}`] = fields;
+                    }
+                }
             }
-            original = validateBackup(sealBackup(original.data, { generatedAt: original.generatedAt, identifier: original.source.identifier, compatibility: original.compatibility }));
-        } else original = upgradeVersion4(input);
-        return { backup: original, warnings: [], incomplete: false, omitted: {} };
+            original = validateBackup(sealBackup(original.data, { generatedAt: original.generatedAt, identifier: original.source.identifier, compatibility }));
+        }
+        return { backup: original, warnings: [], incomplete: false, omitted };
     }
     const raw = jsonCopy(input);
     const daily = raw?.version === 1 && raw.user?.id && Array.isArray(raw.workoutLogs);

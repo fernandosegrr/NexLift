@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-    Settings as SettingsIcon, Dumbbell, Check, ChevronDown, Info, History,
+    Layers, Dumbbell, Check, ChevronDown, Info, History,
     Trash2, Edit3, AlertTriangle, X, User, Lock, Shield, Download, Eye, EyeOff,
-    Loader2, ChevronLeft, Save, CheckCircle, AlertCircle, Search, Filter,
+    Loader2, Save, CheckCircle, AlertCircle, Search, Filter,
     Bell, BellOff, FileDown, Zap, Send, Clock
 } from 'lucide-react';
 import { api } from '../services/api';
@@ -16,6 +16,7 @@ import { MUSCLE_OPTIONS as MUSCLE_OPTION_DEFS, toSpanishMuscleGroup } from '../u
 import { mexicoCityDateStr } from '../utils/dates';
 import { clearHomeCache } from '../utils/homeCache';
 import { SECURITY_QUESTIONS } from '../utils/securityQuestions';
+import { opaqueSurfacesEnabled, saveOpaqueSurfaces } from '../utils/appearance';
 
 // Valores canónicos en español (+ Otros para residuales)
 const MUSCLE_OPTIONS = [
@@ -107,18 +108,7 @@ function fuzzyMatch(query, target) {
     return allWordsMatch ? 0.5 : 0;
 }
 
-const MUSCLE_COLORS = {
-    'Pecho': 'bg-red-500/20 text-red-400 border-red-500/30',
-    'Espalda': 'bg-blue-500/20 text-blue-400 border-blue-500/30',
-    'Hombros': 'bg-orange-500/20 text-orange-400 border-orange-500/30',
-    'Bíceps': 'bg-green-500/20 text-green-400 border-green-500/30',
-    'Tríceps': 'bg-purple-500/20 text-purple-400 border-purple-500/30',
-    'Piernas': 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30',
-    'Antebrazos': 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30',
-    'Core': 'bg-pink-500/20 text-pink-400 border-pink-500/30',
-    'Otros': 'bg-gray-500/20 text-gray-400 border-gray-500/30',
-    'Sin clasificar': 'bg-amber-500/20 text-amber-400 border-amber-500/30'
-};
+
 
 export default function Settings() {
     const navigate = useNavigate();
@@ -127,6 +117,7 @@ export default function Settings() {
 
     // Tab state
     const [activeSection, setActiveSection] = useState('profile');
+    const [opaqueSurfaces, setOpaqueSurfaces] = useState(opaqueSurfacesEnabled);
 
     // Exercise/History data
     const [exercises, setExercises] = useState([]);
@@ -636,7 +627,7 @@ export default function Settings() {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center h-[60vh]">
+            <div className="flex items-center justify-center h-[60vh]" role="status" aria-label="Cargando configuración">
                 <div className="w-10 h-10 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
             </div>
         );
@@ -647,31 +638,21 @@ export default function Settings() {
         { id: 'security', label: 'Seguridad', icon: Shield },
         { id: 'muscles', label: 'Músculos', icon: Dumbbell },
         { id: 'history', label: 'Historial', icon: History },
+        { id: 'appearance', label: 'Apariencia', icon: Layers },
     ];
 
     return (
-        <div className="space-y-5 animate-fade-in max-w-lg mx-auto pb-24">
-            {/* Header with Back Button */}
-            <div className="flex items-center gap-3">
-                <button
-                    type="button"
-                    onClick={() => navigate('/profile')}
-                    aria-label="Volver al perfil"
-                    className="w-10 h-10 rounded-xl bg-[var(--bg-card)] border border-[var(--border)] flex items-center justify-center hover:border-purple-500/50 transition-colors"
-                >
-                    <ChevronLeft size={20} />
-                </button>
+        <div className="settings-screen space-y-5 animate-fade-in max-w-lg mx-auto">
+            <div className="screen-heading">
                 <div>
-                    <h1 className="text-2xl font-bold flex items-center gap-2">
-                        <SettingsIcon size={24} className="text-[var(--primary)]" aria-hidden="true" />
-                        Configuración
-                    </h1>
-                    <p className="text-[var(--text-secondary)] text-sm">Ajusta tu cuenta y preferencias</p>
+                    <h1 className="screen-title">Configuración</h1>
+                    <p>Cuenta, privacidad y apariencia</p>
                 </div>
+                <Link to="/profile" aria-label="Ver perfil" className="screen-action"><User size={21} aria-hidden /></Link>
             </div>
 
             {/* Tabs */}
-            <div className="flex gap-1.5 bg-[var(--bg-dark)] p-1 rounded-xl overflow-x-auto" role="tablist" aria-label="Secciones de configuración">
+            <div className="app-control-tabs" role="tablist" aria-label="Secciones de configuración">
                 {tabs.map(tab => (
                     <button
                         key={tab.id}
@@ -679,10 +660,6 @@ export default function Settings() {
                         role="tab"
                         aria-selected={activeSection === tab.id}
                         onClick={() => { setActiveSection(tab.id); setError(''); setSuccess(''); }}
-                        className={`flex-1 py-2.5 min-w-[70px] rounded-lg text-xs font-medium transition-all flex flex-col items-center gap-1 ${activeSection === tab.id
-                            ? 'bg-[var(--primary)] text-white shadow-lg shadow-purple-900/30'
-                            : 'text-[var(--text-secondary)] hover:text-white'
-                            }`}
                     >
                         <tab.icon size={16} aria-hidden="true" />
                         {tab.label}
@@ -698,12 +675,24 @@ export default function Settings() {
                 </div>
             )}
 
+            {activeSection === 'appearance' && (
+                <section className="settings-appearance-panel" aria-labelledby="appearance-heading">
+                    <h2 id="appearance-heading">Apariencia</h2>
+                    <button type="button" role="switch" aria-checked={opaqueSurfaces} aria-labelledby="transparency-label" aria-describedby="transparency-help"
+                        className="settings-appearance"
+                        onClick={() => { saveOpaqueSurfaces(!opaqueSurfaces); setOpaqueSurfaces(!opaqueSurfaces); }}>
+                        <span><strong id="transparency-label">Reducir transparencia</strong><small id="transparency-help">Usa un fondo sólido en la barra y los paneles.</small></span>
+                        <span className="settings-switch" aria-hidden />
+                    </button>
+                </section>
+            )}
+
             {/* TAB: Account/Profile */}
             {activeSection === 'profile' && (
                 <div className="space-y-4 animate-fade-in">
                     <div className="bg-[var(--bg-card)] rounded-2xl p-4 border border-[var(--border)] space-y-4">
                         <h3 className="font-semibold text-white flex items-center gap-2">
-                            <User size={18} className="text-purple-400" />
+                            <User size={18} className="text-[var(--primary)]" />
                             Datos Personales
                         </h3>
                         <div className="grid grid-cols-2 gap-3">
@@ -713,7 +702,7 @@ export default function Settings() {
                                     type="text"
                                     value={profileData.firstName}
                                     onChange={(e) => setProfileData(p => ({ ...p, firstName: e.target.value }))}
-                                    className="w-full px-3 py-2.5 bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl text-white text-sm focus:border-purple-500 focus:outline-none"
+                                    className="w-full px-3 py-2.5 bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl text-white text-sm focus:border-[var(--primary)] focus:outline-none"
                                 />
                             </div>
                             <div>
@@ -722,7 +711,7 @@ export default function Settings() {
                                     type="text"
                                     value={profileData.lastName}
                                     onChange={(e) => setProfileData(p => ({ ...p, lastName: e.target.value }))}
-                                    className="w-full px-3 py-2.5 bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl text-white text-sm focus:border-purple-500 focus:outline-none"
+                                    className="w-full px-3 py-2.5 bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl text-white text-sm focus:border-[var(--primary)] focus:outline-none"
                                 />
                             </div>
                         </div>
@@ -732,7 +721,7 @@ export default function Settings() {
                                 type="tel"
                                 value={profileData.phone}
                                 onChange={(e) => setProfileData(p => ({ ...p, phone: e.target.value }))}
-                                className="w-full px-3 py-2.5 bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl text-white text-sm focus:border-purple-500 focus:outline-none"
+                                className="w-full px-3 py-2.5 bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl text-white text-sm focus:border-[var(--primary)] focus:outline-none"
                             />
                         </div>
                         <div>
@@ -741,13 +730,13 @@ export default function Settings() {
                                 type="date"
                                 value={profileData.birthDate}
                                 onChange={(e) => setProfileData(p => ({ ...p, birthDate: e.target.value }))}
-                                className="w-full px-3 py-2.5 bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl text-white text-sm focus:border-purple-500 focus:outline-none"
+                                className="w-full px-3 py-2.5 bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl text-white text-sm focus:border-[var(--primary)] focus:outline-none"
                             />
                         </div>
                         <button
                             onClick={handleUpdateProfile}
                             disabled={profileLoading}
-                            className="w-full py-3 bg-gradient-to-r from-purple-500 to-purple-600 text-white font-medium rounded-xl hover:from-purple-600 hover:to-purple-700 transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-purple-500/25"
+                            className="w-full py-3 bg-[var(--primary)] text-[var(--on-primary)] font-medium rounded-xl hover:brightness-110 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                         >
                             {profileLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                             Guardar Cambios
@@ -759,7 +748,7 @@ export default function Settings() {
                         <div className="bg-[var(--bg-card)] rounded-2xl p-4 border border-[var(--border)]">
                             <div className="flex items-center justify-between">
                                 <h3 className="font-semibold text-white flex items-center gap-2">
-                                    {pushSubscribed ? <Bell size={18} className="text-purple-400" /> : <BellOff size={18} className="text-[var(--text-secondary)]" />}
+                                    {pushSubscribed ? <Bell size={18} className="text-[var(--primary)]" /> : <BellOff size={18} className="text-[var(--text-secondary)]" />}
                                     Recordatorio de Descanso
                                 </h3>
                                 <button
@@ -769,9 +758,9 @@ export default function Settings() {
                                     role="switch"
                                     aria-checked={pushSubscribed}
                                     aria-label={pushSubscribed ? 'Desactivar recordatorio de descanso' : 'Activar recordatorio de descanso'}
-                                    className={`relative w-12 h-7 rounded-full transition-colors disabled:opacity-50 ${pushSubscribed ? 'bg-purple-500' : 'bg-[var(--bg-dark)] border border-[var(--border)]'}`}
+                                    className={`relative w-12 h-7 rounded-full transition-colors disabled:opacity-50 ${pushSubscribed ? 'bg-[var(--primary)]' : 'bg-[var(--bg-dark)] border border-[var(--border)]'}`}
                                 >
-                                    <span className={`absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow transition-transform ${pushSubscribed ? 'translate-x-5' : ''}`} />
+                                    <span className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full transition-transform ${pushSubscribed ? 'translate-x-5 bg-[var(--on-primary)]' : 'bg-white'}`} />
                                 </button>
                             </div>
                             <p className="text-sm text-[var(--text-secondary)] mt-2">
@@ -841,7 +830,7 @@ export default function Settings() {
                     {/* Export / Import Data Card */}
                     <div className="bg-[var(--bg-card)] rounded-2xl p-4 border border-[var(--border)]">
                         <h3 className="font-semibold text-white flex items-center gap-2 mb-3">
-                            <Download size={18} className="text-blue-400" />
+                            <Download size={18} className="text-[var(--primary)]" />
                             Respaldo de Datos (JSON)
                         </h3>
                         <p className="text-sm text-[var(--text-secondary)] mb-4">
@@ -852,7 +841,7 @@ export default function Settings() {
                                 type="button"
                                 onClick={exportAllData}
                                 disabled={exporting || importing}
-                                className="w-full py-3 bg-blue-500/20 text-blue-400 font-medium rounded-xl border border-blue-500/30 hover:bg-blue-500/30 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                                className="w-full py-3 bg-[var(--primary)] text-[var(--on-primary)] font-medium rounded-xl hover:brightness-110 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                             >
                                 {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
                                 {exporting ? 'Exportando...' : 'Descargar Backup'}
@@ -879,7 +868,7 @@ export default function Settings() {
                                 type="button"
                                 onClick={() => backupFileInputRef.current?.click()}
                                 disabled={importing || exporting}
-                                className="w-full py-3 bg-emerald-500/20 text-emerald-400 font-medium rounded-xl border border-emerald-500/30 hover:bg-emerald-500/30 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                                className="w-full py-3 bg-[var(--bg-card-hover)] text-[var(--primary)] font-medium rounded-xl border border-[var(--border)] hover:border-[var(--primary)] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                             >
                                 {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
                                 {importing ? 'Importando...' : 'Importar Backup'}
@@ -935,7 +924,7 @@ export default function Settings() {
                         <button
                             type="submit"
                             disabled={profileLoading || passwordData.newPassword !== passwordData.confirmPassword || passwordData.newPassword.length < 8}
-                            className="w-full py-3 bg-gradient-to-r from-red-500 to-orange-500 text-white font-medium rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-red-500/25"
+                            className="w-full py-3 bg-red-700 text-white font-medium rounded-xl disabled:opacity-50 flex items-center justify-center gap-2"
                         >
                             {profileLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
                             Cambiar Contraseña
@@ -996,7 +985,7 @@ export default function Settings() {
                         <button
                             type="submit"
                             disabled={profileLoading || !securityData.question || !securityData.answer || !securityData.currentPassword}
-                            className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-medium rounded-xl disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25"
+                            className="w-full py-3 bg-[var(--primary)] text-[var(--on-primary)] font-medium rounded-xl disabled:opacity-50 flex items-center justify-center gap-2"
                         >
                             {profileLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
                             {user?.securityQuestion ? 'Actualizar' : 'Activar'}
@@ -1036,9 +1025,9 @@ export default function Settings() {
                                     className="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[var(--bg-card-hover)] transition-colors"
                                 >
                                     <div className="flex items-center gap-3">
-                                        <span className={`w-2.5 h-2.5 rounded-full ${MUSCLE_COLORS[muscle]?.split(' ')[0] || 'bg-gray-500/50'}`} />
+                                        <span className={`w-2.5 h-2.5 rounded-full bg-[var(--text-secondary)]`} />
                                         <span className="font-medium">{muscle}</span>
-                                        <span className={`text-xs px-2 py-0.5 rounded-full border ${MUSCLE_COLORS[muscle] || MUSCLE_COLORS['Otros']}`}>
+                                        <span className={`text-xs px-2 py-0.5 rounded-full border bg-[var(--bg-card-hover)] border-[var(--border)] text-[var(--primary)]`}>
                                             {muscleExercises.length}
                                         </span>
                                     </div>
@@ -1061,7 +1050,7 @@ export default function Settings() {
                                                                 disabled={saving === exercise.id || isSelected}
                                                                 aria-pressed={isSelected}
                                                                 className={`px-2 py-2 rounded-lg text-[11px] font-medium transition-all border ${isSelected
-                                                                    ? 'bg-[var(--primary)] text-white border-[var(--primary)]'
+                                                                    ? 'bg-[var(--primary)] text-[var(--on-primary)] border-[var(--primary)]'
                                                                     : 'bg-[var(--bg-dark)] text-[var(--text-secondary)] border-[var(--border)] hover:border-[var(--primary)]/50'
                                                                     }`}
                                                             >
@@ -1098,14 +1087,14 @@ export default function Settings() {
                         </div>
                         <button
                             onClick={() => setShowFilters(!showFilters)}
-                            className={`w-12 h-12 rounded-xl border flex items-center justify-center transition-all ${showFilters ? 'bg-[var(--primary)] border-[var(--primary)] text-white' : 'bg-[var(--bg-dark)] border-[var(--border)] text-[var(--text-secondary)]'}`}
+                            className={`w-12 h-12 rounded-xl border flex items-center justify-center transition-all ${showFilters ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--on-primary)]' : 'bg-[var(--bg-dark)] border-[var(--border)] text-[var(--text-secondary)]'}`}
                         >
                             <Filter size={18} />
                         </button>
                         <button
                             onClick={() => fetchFilteredHistory()}
                             disabled={historyLoading}
-                            className="px-4 h-12 rounded-xl bg-[var(--primary)] text-white text-sm font-medium disabled:opacity-50"
+                            className="px-4 h-12 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] text-sm font-medium disabled:opacity-50"
                         >
                             {historyLoading ? <Loader2 size={16} className="animate-spin" /> : 'Buscar'}
                         </button>
@@ -1156,7 +1145,7 @@ export default function Settings() {
                                     type="button"
                                     onClick={() => fetchFilteredHistory(true)}
                                     disabled={historyLoading}
-                                    className="flex-1 py-2 text-xs font-medium text-white bg-[var(--primary)] rounded-lg transition-colors disabled:opacity-50"
+                                    className="flex-1 py-2 text-xs font-medium text-[var(--on-primary)] bg-[var(--primary)] rounded-lg transition-colors disabled:opacity-50"
                                 >
                                     Aplicar filtros
                                 </button>
@@ -1198,7 +1187,7 @@ export default function Settings() {
                                 </div>
                                 <button
                                     onClick={() => navigate(`/routines/${trashRoutine.id}`)}
-                                    className="px-4 py-2 bg-[var(--bg-dark)] hover:bg-[var(--primary)] text-sm font-medium rounded-lg border border-[var(--border)] hover:border-[var(--primary)] hover:text-white transition-all"
+                                    className="px-4 py-2 bg-[var(--bg-dark)] hover:bg-[var(--primary)] text-sm font-medium rounded-lg border border-[var(--border)] hover:border-[var(--primary)] hover:text-[var(--on-primary)] transition-all"
                                 >
                                     Ver Archivo
                                 </button>
@@ -1225,7 +1214,7 @@ export default function Settings() {
                                                         {session.exercise?.muscleGroup && (() => {
                                                             const mg = toSpanishMuscleGroup(session.exercise.muscleGroup) || session.exercise.muscleGroup;
                                                             return (
-                                                                <span className={`text-[10px] px-1.5 py-0.5 rounded border ${MUSCLE_COLORS[mg] || MUSCLE_COLORS['Otros']}`}>
+                                                                <span className={`text-[10px] px-1.5 py-0.5 rounded border bg-[var(--bg-card-hover)] border-[var(--border)] text-[var(--primary)]`}>
                                                                     {mg}
                                                                 </span>
                                                             );

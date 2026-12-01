@@ -1,5 +1,5 @@
 import { mexicoCityDayBounds } from '../../logic.js';
-import { resolveTargetDate } from '../../logic.js';
+import { readCheckin, withCheckinLock, writeCheckin } from './checkin.js';
 import { sanitizeBodyMetrics } from './validation.js';
 
 export function registerRoutes(app, { prisma, authMiddleware, uploadPhoto , console }) {
@@ -30,21 +30,7 @@ app.get('/api/body/logs', authMiddleware, async (req, res) => {
 
 app.get('/api/body/checkin', authMiddleware, async (req, res) => {
     try {
-        const targetStart = resolveTargetDate(req.query.date);
-        const dayBounds = mexicoCityDayBounds(targetStart);
-        const logs = await prisma.bodyLog.findMany({
-            where: {
-                userId: req.userId,
-                date: { gte: dayBounds.start, lt: dayBounds.end }
-            },
-            select: { creatineTaken: true, dietCompliant: true, zeroLiquidCalories: true }
-        });
-        res.json({
-            date: dayBounds.dateStr,
-            creatineTaken: logs.some(b => !!b.creatineTaken),
-            dietCompliant: logs.some(b => !!b.dietCompliant),
-            zeroLiquidCalories: logs.some(b => !!b.zeroLiquidCalories)
-        });
+        res.json(await readCheckin(prisma, req.userId, req.query.date));
     } catch (error) {
         console.error('Error fetching daily checkin:', error);
         res.status(500).json({ error: 'Failed to fetch daily check-in' });
@@ -53,62 +39,8 @@ app.get('/api/body/checkin', authMiddleware, async (req, res) => {
 
 app.put('/api/body/checkin', authMiddleware, async (req, res) => {
     try {
-        const { creatineTaken, dietCompliant, zeroLiquidCalories, date } = req.body || {};
-        const targetStart = resolveTargetDate(date);
-        const dayBounds = mexicoCityDayBounds(targetStart);
-        const todayBounds = mexicoCityDayBounds();
-
-        const existingLogs = await prisma.bodyLog.findMany({
-            where: {
-                userId: req.userId,
-                date: { gte: dayBounds.start, lt: dayBounds.end }
-            },
-            orderBy: { date: 'desc' }
-        });
-
-        const nextCreatine = typeof creatineTaken === 'boolean'
-            ? creatineTaken
-            : existingLogs.some(b => !!b.creatineTaken);
-        const nextDiet = typeof dietCompliant === 'boolean'
-            ? dietCompliant
-            : existingLogs.some(b => !!b.dietCompliant);
-        const nextZeroLiquid = typeof zeroLiquidCalories === 'boolean'
-            ? zeroLiquidCalories
-            : existingLogs.some(b => !!b.zeroLiquidCalories);
-
-        if (existingLogs.length > 0) {
-            await prisma.bodyLog.updateMany({
-                where: {
-                    userId: req.userId,
-                    date: { gte: dayBounds.start, lt: dayBounds.end }
-                },
-                data: {
-                    creatineTaken: nextCreatine,
-                    dietCompliant: nextDiet,
-                    zeroLiquidCalories: nextZeroLiquid
-                }
-            });
-        } else {
-            const logDate = dayBounds.start.getTime() === todayBounds.start.getTime()
-                ? new Date()
-                : new Date(dayBounds.start.getTime() + 12 * 60 * 60 * 1000);
-            await prisma.bodyLog.create({
-                data: {
-                    userId: req.userId,
-                    date: logDate,
-                    creatineTaken: nextCreatine,
-                    dietCompliant: nextDiet,
-                    zeroLiquidCalories: nextZeroLiquid
-                }
-            });
-        }
-
-        res.json({
-            date: dayBounds.dateStr,
-            creatineTaken: nextCreatine,
-            dietCompliant: nextDiet,
-            zeroLiquidCalories: nextZeroLiquid
-        });
+        const habits = req.body || {};
+        res.json(await withCheckinLock(prisma, req.userId, tx => writeCheckin(tx, req.userId, habits.date, habits)));
     } catch (error) {
         console.error('Error updating daily checkin:', error);
         res.status(500).json({ error: 'Failed to update daily check-in' });

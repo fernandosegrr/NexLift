@@ -1236,7 +1236,7 @@ function WorkoutPage() {
                 <button
                     type="button"
                     onClick={() => navigate('/')}
-                    className="mt-2 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-white font-semibold text-sm"
+                    className="mt-2 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-semibold text-sm"
                 >
                     Volver al inicio
                 </button>
@@ -1303,7 +1303,7 @@ function WorkoutPage() {
                 <button
                     type="button"
                     onClick={() => navigate('/')}
-                    className="w-full py-4 rounded-2xl font-bold text-lg bg-[var(--primary)] text-white shadow-xl active:scale-[0.98]"
+                    className="w-full py-4 rounded-2xl font-bold text-lg bg-[var(--primary)] text-[var(--on-primary)] shadow-xl active:scale-[0.98]"
                 >
                     Volver al inicio
                 </button>
@@ -1312,18 +1312,18 @@ function WorkoutPage() {
     }
 
     return (
-        <div className="min-h-[calc(100dvh-4rem)] max-w-lg mx-auto bg-[var(--bg-main)] px-3 pt-2 pb-4">
+        <div className="workout-screen min-h-[calc(100dvh-4rem)] max-w-lg mx-auto">
             {offlineContext && <p role="status" className="mb-3 text-sm text-amber-400">Sin conexión: recuperamos el día del borrador de esta cuenta. El historial mostrado puede estar desactualizado; los guardados esperan comprobante.</p>}
 
             {/* Timer — sobre bottom nav + safe area iOS */}
             {restTimer.secondsLeft !== null && (
+                <Portal>
                 <div
-                    className="fixed left-1/2 -translate-x-1/2 z-40 animate-slide-down"
-                    style={{ bottom: 'calc(4.25rem + env(safe-area-inset-bottom, 0px))' }}
+                    className="workout-timer"
                 >
-                    <div className={`flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-full shadow-xl border backdrop-blur-sm transition-colors ${restTimer.isDone
+                    <div className={`flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-full shadow-xl border transition-colors ${restTimer.isDone
                         ? 'bg-[var(--success)]/90 border-[var(--success)] text-white'
-                        : 'bg-[var(--bg-card)]/95 border-[var(--primary)]/40 text-[var(--text-primary)]'
+                        : 'bg-[var(--bg-card)] border-[var(--primary)]/40 text-[var(--text-primary)]'
                         }`}>
                         {restTimer.isDone ? (
                             <>
@@ -1333,7 +1333,7 @@ function WorkoutPage() {
                         ) : (
                             <>
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Descansa</span>
-                                <span className="font-black text-lg tabular-nums leading-none" aria-live="polite">
+                                <span className="font-black text-lg tabular-nums leading-none" role="timer">
                                     {Math.floor(restTimer.secondsLeft / 60)}:{String(restTimer.secondsLeft % 60).padStart(2, '0')}
                                 </span>
                             </>
@@ -1348,6 +1348,7 @@ function WorkoutPage() {
                         </button>
                     </div>
                 </div>
+                </Portal>
             )}
 
             {/* Header compacto */}
@@ -1393,7 +1394,7 @@ function WorkoutPage() {
 
             {persistenceError && <p role="alert" className="text-sm text-red-400 mb-3">{persistenceError}</p>}
             {/* Título + meta (compacto) */}
-            <div className="mb-3 text-center">
+            <div className="workout-title-panel">
                 <div className="flex items-center justify-between gap-1 mb-1">
                     <button
                         type="button"
@@ -1404,7 +1405,7 @@ function WorkoutPage() {
                     >
                         <ChevronLeft size={22} />
                     </button>
-                    <h1 className="text-xl font-bold text-[var(--text-primary)] leading-tight px-1 flex-1 min-w-0">
+                    <h1 className="workout-title flex-1 min-w-0">
                         {currentExercise?.name || 'Ejercicio'}
                     </h1>
                     <button
@@ -1417,7 +1418,7 @@ function WorkoutPage() {
                         <ChevronRight size={22} />
                     </button>
                 </div>
-                <p className="text-[10px] font-semibold text-[var(--text-secondary)] mb-1.5">
+                <p className="text-xs font-semibold text-[var(--text-secondary)] mb-2">
                     {workoutState.currentIndex + 1} / {workoutState.exercises.length}
                     <span className="mx-1.5 opacity-40">·</span>
                     Meta {currentExercise?.targetSets}×{currentExercise?.targetReps}
@@ -1449,7 +1450,7 @@ function WorkoutPage() {
                             setIsUnilateral(!isUnilateral);
                         }}
                         aria-pressed={isUnilateral}
-                        className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${isUnilateral
+                        className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${isUnilateral
                             ? 'bg-orange-500/20 text-orange-400 border-orange-500/30'
                             : 'bg-[var(--bg-card)] text-[var(--text-secondary)] border-[var(--border)]'
                         }`}
@@ -1528,7 +1529,112 @@ function WorkoutPage() {
                 </div>
             )}
 
-            {/* Coach arriba — se ve antes de rellenar series (mismo bloque, solo posición) */}
+            <h2 className="workout-set-heading">Series <span>{sets.filter(set => set.completed).length} de {sets.length}</span></h2>
+            <div className="space-y-2.5">
+                {sets.map((set, i) => (
+                    <SetCard
+                        key={i}
+                        set={set}
+                        index={i}
+                        onUpdate={updateSet}
+                        onToggle={toggleComplete}
+                        onSetRIR={setRIR}
+                        isLocked={isAlreadyLogged}
+                        previousBestScore={previousBest ? estimate1RM(previousBest) : null}
+                        isUnilateral={isUnilateral}
+                        lastSet={lastSession?.sets?.[i] || null}
+                        setSuggestion={suggestionByIndex[i] || null}
+                        onApplySetSuggestion={applySetSuggestion}
+                    />
+                ))}
+            </div>
+
+            {/* Pregunta RIR obligatoria al completar serie */}
+            {rirPrompt && <RirDialog index={rirPrompt.index} onClose={() => setRirPrompt(null)} onAnswer={answerRirPrompt} />}
+
+            {/* Botón Copiar Peso (Solo si hay datos y no está bloqueado) */}
+            {!isAlreadyLogged && sets[0]?.weight && sets.length > 1 && (
+                <div className="flex justify-center mt-5">
+                    <button
+                        onClick={copyWeightToAll}
+                        className="flex items-center gap-2 text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] px-5 py-2.5 rounded-full border border-[var(--border)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-all active:scale-95 shadow-sm"
+                    >
+                        <Dumbbell size={14} />
+                        <span>Copiar {sets[0].weight}kg a todo</span>
+                    </button>
+                </div>
+            )}
+
+            {/* Botón de acción + saltar */}
+            <div className="mt-6 mb-4 space-y-2">
+                <button
+                    type="button"
+                    onClick={handlePrimaryAction}
+                    disabled={uiState.saving || (!isAlreadyLogged && !hasValidSets)}
+                    className={`w-full py-4 rounded-2xl font-bold text-lg shadow-xl flex items-center justify-center gap-3 transition-all active:scale-[0.98] ${isAlreadyLogged
+                        ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border-2 border-[var(--border)] shadow-none'
+                        : uiState.saving
+                            ? 'bg-[var(--primary)]/80 text-[var(--on-primary)] cursor-wait'
+                            : hasValidSets
+                                ? 'bg-[var(--primary)] text-[var(--on-primary)] hover:brightness-110 shadow-[var(--primary)]/25'
+                                : 'bg-[var(--bg-card)] text-[var(--text-secondary)] opacity-50 cursor-not-allowed border border-[var(--border)] shadow-none'
+                        }`}
+                >
+                    {uiState.saving ? (
+                        <>
+                            <div className="animate-spin h-5 w-5 border-2 border-white/30 border-t-white rounded-full" />
+                            <span>Guardando...</span>
+                        </>
+                    ) : isAlreadyLogged ? (
+                        workoutState.currentIndex < workoutState.exercises.length - 1 ? (
+                            <>
+                                <span>Siguiente ejercicio</span>
+                                <ArrowRight size={22} />
+                            </>
+                        ) : (
+                            <>
+                                <Trophy size={22} />
+                                <span>Finalizar</span>
+                            </>
+                        )
+                    ) : (
+                        <>
+                            <Save size={20} strokeWidth={2.5} />
+                            <span>
+                                {workoutState.currentIndex < workoutState.exercises.length - 1
+                                    ? 'Guardar y seguir'
+                                    : 'Guardar y finalizar'}
+                            </span>
+                        </>
+                    )}
+                </button>
+
+                {!isAlreadyLogged && !uiState.saving && (
+                    <button
+                        type="button"
+                        onClick={skipExercise}
+                        className="w-full py-3 rounded-2xl font-semibold text-sm text-[var(--text-secondary)] border border-[var(--border)] bg-[var(--bg-card)] hover:border-orange-500/40 hover:text-orange-400 transition-all active:scale-[0.98]"
+                    >
+                        Saltar este ejercicio
+                    </button>
+                )}
+
+                {(completedExerciseIds.length > 0 || skippedExerciseIds.length > 0) && !uiState.saving && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (window.confirm('¿Terminar el entrenamiento con lo que ya hiciste?')) {
+                                finishWorkout();
+                            }
+                        }}
+                        className="w-full py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-white transition-colors"
+                    >
+                        Terminar día con lo registrado
+                    </button>
+                )}
+            </div>
+
+            {/* Historial y sugerencias del ejercicio */}
             {!isAlreadyLogged && (previousBest || suggestion || lastSession) && (
                 <details className="mb-3 bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl group">
                     <summary className="px-3 py-3 min-h-[44px] cursor-pointer flex items-center gap-2 select-none list-none [&::-webkit-details-marker]:hidden">
@@ -1606,111 +1712,6 @@ function WorkoutPage() {
                     </div>
                 </details>
             )}
-
-            {/* Series — debajo del coach para registrar con la meta ya a la vista */}
-            <div className="space-y-2.5">
-                {sets.map((set, i) => (
-                    <SetCard
-                        key={i}
-                        set={set}
-                        index={i}
-                        onUpdate={updateSet}
-                        onToggle={toggleComplete}
-                        onSetRIR={setRIR}
-                        isLocked={isAlreadyLogged}
-                        previousBestScore={previousBest ? estimate1RM(previousBest) : null}
-                        isUnilateral={isUnilateral}
-                        lastSet={lastSession?.sets?.[i] || null}
-                        setSuggestion={suggestionByIndex[i] || null}
-                        onApplySetSuggestion={applySetSuggestion}
-                    />
-                ))}
-            </div>
-
-            {/* Pregunta RIR obligatoria al completar serie */}
-            {rirPrompt && <RirDialog index={rirPrompt.index} onClose={() => setRirPrompt(null)} onAnswer={answerRirPrompt} />}
-
-            {/* Botón Copiar Peso (Solo si hay datos y no está bloqueado) */}
-            {!isAlreadyLogged && sets[0]?.weight && sets.length > 1 && (
-                <div className="flex justify-center mt-5">
-                    <button
-                        onClick={copyWeightToAll}
-                        className="flex items-center gap-2 text-xs font-bold text-[var(--text-secondary)] bg-[var(--bg-card)] px-5 py-2.5 rounded-full border border-[var(--border)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-all active:scale-95 shadow-sm"
-                    >
-                        <Dumbbell size={14} />
-                        <span>Copiar {sets[0].weight}kg a todo</span>
-                    </button>
-                </div>
-            )}
-
-            {/* Botón de acción + saltar */}
-            <div className="mt-6 mb-4 space-y-2">
-                <button
-                    type="button"
-                    onClick={handlePrimaryAction}
-                    disabled={uiState.saving || (!isAlreadyLogged && !hasValidSets)}
-                    className={`w-full py-4 rounded-2xl font-bold text-lg shadow-xl flex items-center justify-center gap-3 transition-all active:scale-[0.98] ${isAlreadyLogged
-                        ? 'bg-[var(--bg-card)] text-[var(--text-primary)] border-2 border-[var(--border)] shadow-none'
-                        : uiState.saving
-                            ? 'bg-[var(--primary)]/80 text-white cursor-wait'
-                            : hasValidSets
-                                ? 'bg-[var(--primary)] text-white hover:brightness-110 shadow-[var(--primary)]/25'
-                                : 'bg-[var(--bg-card)] text-[var(--text-secondary)] opacity-50 cursor-not-allowed border border-[var(--border)] shadow-none'
-                        }`}
-                >
-                    {uiState.saving ? (
-                        <>
-                            <div className="animate-spin h-5 w-5 border-2 border-white/30 border-t-white rounded-full" />
-                            <span>Guardando...</span>
-                        </>
-                    ) : isAlreadyLogged ? (
-                        workoutState.currentIndex < workoutState.exercises.length - 1 ? (
-                            <>
-                                <span>Siguiente ejercicio</span>
-                                <ArrowRight size={22} />
-                            </>
-                        ) : (
-                            <>
-                                <Trophy size={22} />
-                                <span>Finalizar</span>
-                            </>
-                        )
-                    ) : (
-                        <>
-                            <Save size={20} strokeWidth={2.5} />
-                            <span>
-                                {workoutState.currentIndex < workoutState.exercises.length - 1
-                                    ? 'Guardar y seguir'
-                                    : 'Guardar y finalizar'}
-                            </span>
-                        </>
-                    )}
-                </button>
-
-                {!isAlreadyLogged && !uiState.saving && (
-                    <button
-                        type="button"
-                        onClick={skipExercise}
-                        className="w-full py-3 rounded-2xl font-semibold text-sm text-[var(--text-secondary)] border border-[var(--border)] bg-[var(--bg-card)] hover:border-orange-500/40 hover:text-orange-400 transition-all active:scale-[0.98]"
-                    >
-                        Saltar este ejercicio
-                    </button>
-                )}
-
-                {(completedExerciseIds.length > 0 || skippedExerciseIds.length > 0) && !uiState.saving && (
-                    <button
-                        type="button"
-                        onClick={() => {
-                            if (window.confirm('¿Terminar el entrenamiento con lo que ya hiciste?')) {
-                                finishWorkout();
-                            }
-                        }}
-                        className="w-full py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-white transition-colors"
-                    >
-                        Terminar día con lo registrado
-                    </button>
-                )}
-            </div>
 
             {/* History Modal */}
             {uiState.showHistory && (

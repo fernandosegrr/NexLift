@@ -57,7 +57,7 @@ export default function MuscleIcon({
     return (
         <span
             className={className}
-            style={{ fontSize: size * 0.8 }}
+            style={{ fontSize: size * 0.8, filter: 'grayscale(1)' }}
             role="img"
             aria-label={data.name}
         >

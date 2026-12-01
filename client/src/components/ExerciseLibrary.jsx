@@ -6,7 +6,7 @@
 
 import { useState, useMemo } from 'react';
 import { Search, X, Plus, ChevronDown, ChevronRight, Dumbbell } from 'lucide-react';
-import MuscleIcon, { getMuscleColor, MUSCLE_LIST } from './ui/MuscleIcon';
+import MuscleIcon, { MUSCLE_LIST } from './ui/MuscleIcon';
 import { Portal } from './ui/Portal';
 import { EXERCISES, MUSCLE_GROUPS, searchExercises, getExercisesByMuscle, getMuscleGroup } from '../data/exercises';
 
@@ -127,7 +127,7 @@ export default function ExerciseLibrary({
                                         className="w-full flex items-center justify-between px-3 py-2.5 hover:bg-[var(--bg-dark)] transition-colors"
                                     >
                                         <div className="flex items-center gap-2">
-                                            <MuscleIcon muscle={group.id} size={18} colored />
+                                            <MuscleIcon muscle={group.id} size={18} />
                                             <span className="text-sm font-medium">{group.name}</span>
                                             <span className="text-xs text-[var(--text-secondary)] bg-[var(--bg-dark)] px-1.5 py-0.5 rounded">
                                                 {groupExercises.length}
@@ -183,15 +183,8 @@ function ExerciseItem({ exercise, onSelect, compact = false }) {
                 }`}
         >
             {/* Icon */}
-            <div
-                className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                style={{ backgroundColor: `${getMuscleColor(exercise.muscleGroup)}20` }}
-            >
-                <MuscleIcon
-                    muscle={exercise.muscleGroup}
-                    size={16}
-                    colored
-                />
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-[var(--bg-card-hover)]">
+                <MuscleIcon muscle={exercise.muscleGroup} size={16} />
             </div>
 
             {/* Name and details */}

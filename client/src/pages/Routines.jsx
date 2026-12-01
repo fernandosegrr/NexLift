@@ -84,7 +84,7 @@ export default function Routines() {
                 <button
                     type="button"
                     onClick={() => { void loadRoutines(); }}
-                    className="mt-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-white font-semibold text-sm active:scale-95"
+                    className="mt-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-semibold text-sm active:scale-95"
                 >
                     Reintentar
                 </button>
@@ -93,22 +93,22 @@ export default function Routines() {
     }
 
     return (
-        <div className="pb-24 space-y-8 animate-fade-in max-w-lg mx-auto">
+        <div className="space-y-5 animate-fade-in max-w-lg mx-auto">
             <RemoteStatus fetching={remote.isFetching} stale={remote.isStale} error={remote.error} updatedAt={remote.dataUpdatedAt} retry={() => { void remote.refetch(); }} />
             {/* Header */}
-            <div className="flex items-center justify-between pt-2">
+            <div className="screen-heading">
                 <div>
-                    <h1 className="text-3xl font-bold bg-gradient-to-r from-white to-[var(--text-secondary)] bg-clip-text text-transparent">
-                        Mis Rutinas
+                    <h1 className="screen-title">
+                        Entrenamiento
                     </h1>
-                    <p className="text-sm text-[var(--text-secondary)]">Gestiona tu plan de entrenamiento</p>
+                    <p>Rutinas y sesiones</p>
                 </div>
                 <Link
                     to="/import"
                     aria-label="Crear o importar rutina"
-                    className="w-12 h-12 bg-[var(--primary)] rounded-2xl flex items-center justify-center shadow-[0_0_20px_-5px_var(--primary)] active:scale-95 transition-all hover:bg-opacity-90"
+                    className="screen-action"
                 >
-                    <Plus size={24} color="white" strokeWidth={2.5} />
+                    <Plus size={24} strokeWidth={2.5} />
                 </Link>
             </div>
 
@@ -120,7 +120,6 @@ export default function Routines() {
                         Plan actual
                     </div>
                     <div className="relative group">
-                        <div className="absolute -inset-0.5 bg-gradient-to-r from-[var(--primary)] to-purple-600 rounded-2xl opacity-30 group-hover:opacity-50 blur transition duration-500" />
                         <div className="relative">
                             <RoutineCard
                                 routine={activeRoutine}
@@ -270,7 +269,7 @@ function RoutineCard({
     return (
         <div className={`
             bg-[var(--bg-card)] rounded-xl overflow-hidden transition-all duration-300
-            ${isActive ? 'border border-[var(--primary)]/50 bg-gradient-to-b from-[var(--bg-card)] to-[var(--bg-dark)]' : 'border border-[var(--border)] hover:border-[var(--border)]/80'}
+            ${isActive ? 'border border-[var(--primary)]/50 bg-[var(--bg-card)]' : 'border border-[var(--border)] hover:border-[var(--border)]/80'}
         `}>
             {/* Header — button real para a11y (no div clickeable) */}
             <button
@@ -281,7 +280,7 @@ function RoutineCard({
             >
                 <div className={`
                     w-12 h-12 rounded-xl flex items-center justify-center shrink-0 transition-colors
-                    ${isActive ? 'bg-[var(--primary)] text-white shadow-lg shadow-purple-900/40' : 'bg-[var(--bg-dark)] text-[var(--text-secondary)] border border-[var(--border)]'}
+                    ${isActive ? 'bg-[var(--primary)] text-[var(--on-primary)]' : 'bg-[var(--bg-dark)] text-[var(--text-secondary)] border border-[var(--border)]'}
                 `}>
                     {isActive
                         ? <Trophy size={20} fill="currentColor" className="text-white/90" aria-hidden />
@@ -299,7 +298,7 @@ function RoutineCard({
                             </span>
                         )}
                         {isAi && (
-                            <span className="bg-purple-500/20 text-purple-400 text-[10px] px-2 py-0.5 rounded-full font-bold tracking-wide">
+                            <span className="bg-[var(--primary)]/20 text-[var(--primary)] text-[10px] px-2 py-0.5 rounded-full font-bold tracking-wide">
                                 IA
                             </span>
                         )}
@@ -347,7 +346,7 @@ function RoutineCard({
                         type="button"
                         onClick={handleTrainToday}
                         disabled={startingToday}
-                        className="w-full flex items-center justify-center gap-2 py-3 bg-[var(--primary)] text-white text-sm font-bold rounded-xl active:scale-[0.98] transition-transform disabled:opacity-60 shadow-lg shadow-purple-900/20"
+                        className="w-full flex items-center justify-center gap-2 py-3 bg-[var(--primary)] text-[var(--on-primary)] text-sm font-bold rounded-xl active:scale-[0.98] transition-transform disabled:opacity-60"
                     >
                         {startingToday
                             ? <Loader2 size={16} className="animate-spin" />
@@ -391,7 +390,7 @@ function RoutineCard({
                                         type="button"
                                         onClick={(e) => { e.stopPropagation(); handleTrainToday(); }}
                                         disabled={startingToday}
-                                        className="w-full flex items-center justify-center gap-2 py-3 bg-[var(--primary)] text-white text-sm font-bold rounded-lg active:scale-[0.98] transition-transform disabled:opacity-60"
+                                        className="w-full flex items-center justify-center gap-2 py-3 bg-[var(--primary)] text-[var(--on-primary)] text-sm font-bold rounded-lg active:scale-[0.98] transition-transform disabled:opacity-60"
                                     >
                                         {startingToday
                                             ? <Loader2 size={16} className="animate-spin" />
@@ -526,7 +525,7 @@ function DayRow({ day, isToday, isExpanded, onToggle }) {
                 ) : (
                     <Link
                         to={`/workout/${day.id}`}
-                        className="flex items-center gap-1.5 pl-3 pr-4 py-1.5 bg-[var(--primary)] text-white text-xs font-bold rounded-full shadow-lg shadow-purple-900/20 active:scale-95 transition-transform hover:bg-purple-500 shrink-0"
+                        className="flex items-center gap-1.5 pl-3 pr-4 py-1.5 bg-[var(--primary)] text-[var(--on-primary)] text-xs font-bold rounded-full active:scale-95 transition-transform hover:bg-[var(--primary)] shrink-0"
                     >
                         <Play size={12} fill="currentColor" aria-hidden /> Iniciar
                     </Link>

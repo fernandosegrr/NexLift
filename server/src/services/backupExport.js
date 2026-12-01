@@ -2,7 +2,8 @@ import { coachTablesAvailable } from '../modules/coach/availability.js';
 import { ENTITY_NAMES, COACH_ENTITIES, USER_FIELDS, fieldsFor, delegate, sealBackup, validateBackup, jsonCopy, BackupError, HAS_HISTORY_FIELDS } from './backupFormat.js';
 
 export function ownerWhere(name, userId) {
-    if (COACH_ENTITIES.includes(name)) return { userId };
+    if (COACH_ENTITIES.includes(name) || ['DiaryDay', 'DiaryPreferences', 'DiaryMealTemplate'].includes(name)) return { userId };
+    if (name === 'DiaryEntry') return { day: { userId } };
     if (HAS_HISTORY_FIELDS) {
         if (['Exercise', 'WorkoutLog'].includes(name)) return { userId };
         if (name === 'SetLog') return { workoutLog: { userId } };

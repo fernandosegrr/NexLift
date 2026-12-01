@@ -81,7 +81,7 @@ export default function SessionSetRow({ set, index, isUnilateral, onUpdate, onRe
                                                 aria-pressed={set.rir === rir}
                                                 className={`flex-1 min-h-[44px] rounded-lg text-xs font-bold ${
                                                     set.rir === rir
-                                                        ? 'bg-[var(--primary)] text-white'
+                                                        ? 'bg-[var(--primary)] text-[var(--on-primary)]'
                                                         : 'bg-[var(--bg-dark)] text-[var(--text-secondary)] border border-[var(--border)]'
                                                 }`}
                                             >

@@ -1,0 +1,155 @@
+import { useRef, useState } from 'react';
+import { Check, Plus, Trash2 } from 'lucide-react';
+import { findDiaryFoods } from '../../generated/diaryCatalog';
+import { amount, mealGroups, metrics, totals } from './diaryData';
+import { blankManual, catalog, draftRow, maximumIngredients, nutritionSnapshot, reviewedItems, rowWeight, sourceLabels, units } from './mealDraftData';
+
+function IngredientSource({ row, onChange }) {
+    const [search, setSearch] = useState(row.name);
+    const [open, setOpen] = useState(false);
+    const picked = catalog.get(row.foodKey);
+    const saved = row.saved;
+    const choices = !picked && !saved && !row.manual && row.name.trim() ? findDiaryFoods(row.name) : [];
+    const pick = food => { onChange({ foodKey: food.foodKey, manual: null, saved: null }); setOpen(false); };
+    return (
+        <div className="diary-ingredient-source">
+            {picked && <p>Catálogo · {picked.name}</p>}
+            {saved && <p>{sourceLabels[saved.source] ?? (saved.foodKey ? "Catálogo" : "Valores guardados")}{saved.barcode ? " · " + saved.barcode : ""}</p>}
+            {!picked && !saved && !row.manual && (
+                <p>{choices.length > 1 ? 'Varias coincidencias. Elige la que corresponda.' : choices.length === 1 ? 'Elige la coincidencia.' : 'Sin coincidencia en el catálogo.'}</p>
+            )}
+            {!open && choices.slice(0, 5).map(food => (
+                <button key={food.foodKey} type="button" className="diary-source-row" onClick={() => pick(food)}>{food.name}</button>
+            ))}
+            <div className="diary-source-actions">
+                <button type="button" className="diary-back" onClick={() => { setOpen(!open); if (!open) setSearch(row.name); }}>
+                    {open ? 'Cerrar búsqueda' : picked || saved || row.manual ? 'Cambiar catálogo' : 'Buscar en catálogo'}
+                </button>
+                {!row.manual && <button type="button" className="diary-back" onClick={() => {
+                    const manual = saved ? { ...blankManual, ...Object.fromEntries(['baseGrams', ...metrics.map(metric => metric.key)].map(key => [key, saved[key]])),
+                        source: saved.source === 'open-food-facts' || saved.source === 'label' ? 'label' : 'manual', barcode: saved.barcode } : blankManual;
+                    onChange({ foodKey: '', manual, saved: null }); setOpen(false);
+                }}>{saved?.barcode ? 'Corregir con etiqueta' : 'Etiqueta o manual'}</button>}
+            </div>
+            {open && <div className="diary-form">
+                <label>Buscar coincidencia<input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
+                {findDiaryFoods(search).slice(0, 10).map(food => (
+                    <button key={food.foodKey} type="button" className="diary-source-row" onClick={() => pick(food)}>{food.name}</button>
+                ))}
+                {!findDiaryFoods(search).length && <p>Sin resultados para esta búsqueda.</p>}
+            </div>}
+            {row.manual && <div className="diary-form diary-ingredient-manual">
+                <label>Fuente de los valores<select value={row.manual.source ?? 'manual'}
+                    onChange={event => onChange({ manual: { ...row.manual, source: event.target.value } })}>
+                    <option value="manual">Captura manual</option><option value="label">Etiqueta del producto</option>
+                </select></label>
+                <label>Gramos de referencia en la etiqueta o captura
+                    <input type="number" inputMode="decimal" min=".1" max="10000" step="any" required value={row.manual.baseGrams}
+                        onChange={e => onChange({ manual: { ...row.manual, baseGrams: e.target.value } })} />
+                </label>
+                <div className="diary-fields-grid">
+                    {metrics.map(({ key, label, unit }) => <label key={key}>{label} ({unit})
+                        <input type="number" inputMode="decimal" min="0" max={key === 'kcal' ? 100000 : 10000} step="any" required
+                            value={row.manual[key]} onChange={e => onChange({ manual: { ...row.manual, [key]: e.target.value } })} />
+                    </label>)}
+                </div>
+            </div>}
+        </div>
+    );
+}
+
+function Ingredient({ row, index, onChange, onRemove }) {
+    const weight = rowWeight(row);
+    const current = nutritionSnapshot(row);
+    const label = row.name.trim() || `ingrediente ${index + 1}`;
+    const changeUnit = unit => {
+        const fixed = units[unit][1];
+        onChange({ unit, unitGrams: fixed ? '' : row.unitGrams, quantity: fixed && weight > 0 ? String(Number((weight / fixed).toPrecision(8))) : row.quantity });
+    };
+    return (
+        <section className="diary-ingredient" aria-label={label}>
+            <div className="diary-ingredient-name">
+                <label>Ingrediente {index + 1}
+                    <input autoComplete="off" maxLength={120} placeholder="Ej. aceite de oliva" value={row.name} required
+                        onChange={e => onChange({ name: e.target.value })} />
+                </label>
+                <button className="diary-icon" type="button" onClick={onRemove} aria-label={`Quitar ${label}`}><Trash2 size={18} aria-hidden /></button>
+            </div>
+            {row.preparation && <p className="diary-ingredient-preparation">Preparación estimada · {row.preparation}</p>}
+            <div className="diary-fields-grid">
+                <label>Cantidad<input type="number" inputMode="decimal" min=".0001" max="10000" step="any" required value={row.quantity}
+                    onChange={e => onChange({ quantity: e.target.value })} /></label>
+                <label>Unidad<select value={row.unit} onChange={e => changeUnit(e.target.value)}>
+                    {Object.entries(units).map(([key, [unitLabel]]) => <option key={key} value={key}>{unitLabel}</option>)}
+                </select></label>
+            </div>
+            {!units[row.unit][1] && (
+                <label>Peso por unidad (g)<input type="number" inputMode="decimal" min=".1" max="10000" step="any" required value={row.unitGrams}
+                    onChange={e => onChange({ unitGrams: e.target.value })} /></label>
+            )}
+            <IngredientSource row={row} onChange={onChange} />
+            {current && <p className="diary-ingredient-preparation">{amount(current.grams)} g · {amount(totals([current]).kcal, true)} kcal</p>}
+        </section>
+    );
+}
+
+export function MealReview({ draft, onChange, busy, onWrite, onConfirmed, estimated = false, notice, extra }) {
+    const [error, setError] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+    const submission = useRef(false);
+    const { rows = [], pending, meal } = draft ?? {};
+    const resolved = rows.map(nutritionSnapshot).filter(Boolean);
+    const total = totals(resolved);
+    const waiting = busy || submitting;
+    const update = next => onChange({ ...draft, rows: next, pending: null });
+    const confirm = async event => {
+        event.preventDefault();
+        if (submission.current || !rows.length) return;
+        setError('');
+        if (navigator.onLine === false) {
+            setError('Sin conexión. Tus cambios quedan en el borrador. Confirma cuando vuelvas a conectarte.');
+            return;
+        }
+        let payload = pending;
+        try { payload ??= { requestId: crypto.randomUUID(), meal, items: reviewedItems(rows) }; }
+        catch (failure) { setError(failure.message); return; }
+        submission.current = true;
+        onChange({ ...draft, pending: payload });
+        setSubmitting(true);
+        try {
+            await onWrite('/meal', payload, 'POST');
+            onConfirmed();
+        } catch (failure) {
+            if ([400, 422].includes(failure.status)) onChange({ ...draft, pending: null });
+            setError(failure.message);
+        } finally { submission.current = false; setSubmitting(false); }
+    };
+    return <>
+        <form className="diary-form" onSubmit={confirm}>
+            <div className="diary-scan-summary">
+                <div><strong>{amount(total.kcal, true)}</strong> <span>{estimated ? 'kcal estimadas' : 'kcal'}</span></div>
+                <p>{estimated ? 'Revisa alimentos, preparación y porciones. Solo se suman al confirmar.' : 'Revisa las porciones. Los alimentos se suman al confirmar.'}</p>
+                {resolved.length < rows.length && <p>Completa cada ingrediente para calcular el total.</p>}
+            </div>
+            {notice && <p role="status" className="diary-photo-hint">{notice}</p>}
+            {pending && <p role="status" className="diary-photo-hint">Puedes reintentar esta confirmación. Si el registro ya llegó, el Diario lo recuperará sin duplicarlo.</p>}
+            <fieldset disabled={waiting || !!pending} className="diary-form">
+                <label className="diary-scan-meal">Registrar en<select value={meal} onChange={event => onChange({ ...draft, meal: event.target.value })}>
+                    {mealGroups.map(group => <option value={group.id} key={group.id}>{group.label}</option>)}
+                </select></label>
+                {rows.map((row, index) => <Ingredient key={row.id} row={row} index={index}
+                    onChange={patch => update(rows.map(item => item.id === row.id ? { ...item, ...patch } : item))}
+                    onRemove={() => update(rows.filter(item => item.id !== row.id))} />)}
+                {rows.length < maximumIngredients && <button type="button" className="diary-back diary-scan-add"
+                    onClick={() => update([...rows, draftRow()])}><Plus size={19} aria-hidden /> Añadir ingrediente o extra</button>}
+            </fieldset>
+            <div className="diary-scan-actions">
+                {error && <p className="diary-error" role="alert">{error}</p>}
+                <button type="submit" className="diary-primary" disabled={waiting || !rows.length}><Check size={19} aria-hidden />
+                    {waiting ? 'Confirmando…' : pending ? 'Reintentar confirmación' : 'Confirmar comida'}
+                </button>
+            </div>
+        </form>
+        {extra && !pending && !waiting && extra(rows)}
+    </>;
+}

@@ -172,7 +172,7 @@ export default function GoalCard({ goal, history, onDelete, onUpdate }) {
                 <div className="flex justify-between items-start mb-4 gap-2">
                     <div className="flex gap-3 min-w-0">
                         <div className="mt-1 shrink-0">
-                            {prediction.achieved ? <Target className="text-green-400" size={20} /> : <Dumbbell className="text-purple-400" size={20} />}
+                            {prediction.achieved ? <Target className="text-green-400" size={20} /> : <Dumbbell className="text-[var(--primary)]" size={20} />}
                         </div>
                         <div className="min-w-0">
                             <h3 className="font-bold text-lg truncate">{goal.exerciseName}</h3>
@@ -207,10 +207,10 @@ export default function GoalCard({ goal, history, onDelete, onUpdate }) {
                                     <>Inicio: {prediction.current1RM} RM</>
                                 )}
                             </span>
-                            <span className="text-purple-400">Meta: {prediction.target1RM} RM</span>
+                            <span className="text-[var(--primary)]">Meta: {prediction.target1RM} RM</span>
                         </div>
                         <div className="h-2 w-full bg-[var(--bg-dark)] rounded-full overflow-hidden">
-                            <div className="h-full bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500" style={{ width: `${pct}%` }} />
+                            <div className="h-full bg-[var(--primary)]" style={{ width: `${pct}%` }} />
                         </div>
                         <div className="flex justify-between items-center text-xs mt-2">
                             <span className="flex items-center gap-1 text-green-400 bg-green-500/10 px-2 py-0.5 rounded">

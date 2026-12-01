@@ -8,15 +8,7 @@ import { toSpanishMuscleGroup } from '../utils/muscleGroup';
 
 const MUSCLE_GROUPS = ['Pecho', 'Espalda', 'Hombros', 'Piernas', 'Bíceps', 'Tríceps', 'Core'];
 
-const MUSCLE_COLORS = {
-    'Pecho': 'from-blue-500/30 to-blue-600/10 border-blue-500/30 text-blue-400',
-    'Espalda': 'from-green-500/30 to-green-600/10 border-green-500/30 text-green-400',
-    'Hombros': 'from-orange-500/30 to-orange-600/10 border-orange-500/30 text-orange-400',
-    'Piernas': 'from-red-500/30 to-red-600/10 border-red-500/30 text-red-400',
-    'Bíceps': 'from-purple-500/30 to-purple-600/10 border-purple-500/30 text-purple-400',
-    'Tríceps': 'from-pink-500/30 to-pink-600/10 border-pink-500/30 text-pink-400',
-    'Core': 'from-cyan-500/30 to-cyan-600/10 border-cyan-500/30 text-cyan-400',
-};
+
 
 const EXPERIENCE_LEVELS = [
     { id: 'beginner', label: 'Principiante', desc: 'Menos de 1 año', increase: '2.5kg/sem' },
@@ -222,7 +214,7 @@ export default function NewGoal() {
     if (loading) {
         return (
             <div className="min-h-screen flex items-center justify-center">
-                <Loader2 className="w-8 h-8 animate-spin text-purple-400" />
+                <Loader2 className="w-8 h-8 animate-spin text-[var(--primary)]" />
             </div>
         );
     }
@@ -245,7 +237,7 @@ export default function NewGoal() {
                 </div>
                 <div className="h-1 bg-[var(--bg-dark)]">
                     <div
-                        className="h-full bg-purple-500 transition-all duration-300"
+                        className="h-full bg-[var(--primary)] transition-all duration-300"
                         style={{ width: `${(step / totalSteps) * 100}%` }}
                     />
                 </div>
@@ -263,7 +255,7 @@ export default function NewGoal() {
                                         key={muscle}
                                         onClick={() => handleMuscleSelect(muscle)}
                                         disabled={count === 0}
-                                        className={`p-5 rounded-2xl border bg-gradient-to-br ${MUSCLE_COLORS[muscle] || ''} hover:scale-[1.02] disabled:opacity-40 text-left`}
+                                        className={`p-5 rounded-2xl border bg-[var(--bg-card)] border-[var(--border)] hover:scale-[1.02] disabled:opacity-40 text-left`}
                                     >
                                         <Dumbbell className="w-7 h-7 mb-2" />
                                         <p className="font-bold text-white">{muscle}</p>
@@ -274,7 +266,7 @@ export default function NewGoal() {
                         </div>
                         <button
                             onClick={() => { setSelectedMuscle(''); setSearch(''); setStep(2); }}
-                            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-sm text-[var(--text-secondary)] hover:border-purple-500/40 hover:text-white transition-colors"
+                            className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-sm text-[var(--text-secondary)] hover:border-[var(--primary)]/40 hover:text-white transition-colors"
                         >
                             <Search size={16} /> Buscar entre todos mis ejercicios
                         </button>
@@ -291,7 +283,7 @@ export default function NewGoal() {
                                 value={search}
                                 onChange={e => setSearch(e.target.value)}
                                 placeholder="Buscar ejercicio..."
-                                className="w-full pl-9 pr-3 py-3 bg-[var(--bg-card)] border border-[var(--border)] rounded-xl text-sm focus:border-purple-500 outline-none"
+                                className="w-full pl-9 pr-3 py-3 bg-[var(--bg-card)] border border-[var(--border)] rounded-xl text-sm focus:border-[var(--primary)] outline-none"
                             />
                         </div>
 
@@ -303,7 +295,7 @@ export default function NewGoal() {
                             <button
                                 key={ex.key}
                                 onClick={() => handleExerciseSelect(ex)}
-                                className="w-full p-4 bg-[var(--bg-card)] border border-[var(--border)] rounded-xl text-left flex justify-between items-center gap-3 hover:border-purple-500/40 transition-colors"
+                                className="w-full p-4 bg-[var(--bg-card)] border border-[var(--border)] rounded-xl text-left flex justify-between items-center gap-3 hover:border-[var(--primary)]/40 transition-colors"
                             >
                                 <span className="font-medium">{ex.name}</span>
                                 <span className={`text-xs shrink-0 ${ex.sessionCount > 0 ? 'text-green-400' : 'text-gray-500'}`}>
@@ -317,8 +309,8 @@ export default function NewGoal() {
                 {step === 3 && (
                     <div className="space-y-6 animate-fade-in">
                         <div className="bg-[var(--bg-card)] rounded-2xl p-4 border border-[var(--border)] flex gap-3">
-                            <div className="w-12 h-12 bg-purple-500/20 rounded-xl flex items-center justify-center">
-                                <Target className="w-6 h-6 text-purple-400" />
+                            <div className="w-12 h-12 bg-[var(--primary)]/20 rounded-xl flex items-center justify-center">
+                                <Target className="w-6 h-6 text-[var(--primary)]" />
                             </div>
                             <div>
                                 <p className="font-bold">{selectedExercise}</p>
@@ -334,7 +326,7 @@ export default function NewGoal() {
                                 max="1000"
                                 value={targetWeight}
                                 onChange={e => setTargetWeight(e.target.value)}
-                                className="w-full p-4 bg-[var(--bg-card)] border border-[var(--border)] rounded-xl text-2xl font-bold text-center focus:border-purple-500 outline-none"
+                                className="w-full p-4 bg-[var(--bg-card)] border border-[var(--border)] rounded-xl text-2xl font-bold text-center focus:border-[var(--primary)] outline-none"
                                 placeholder="100"
                             />
                         </div>
@@ -346,7 +338,7 @@ export default function NewGoal() {
                                     <button
                                         key={num}
                                         onClick={() => setTargetReps(String(num))}
-                                        className={`flex-1 py-3 rounded-xl font-bold ${targetReps === String(num) ? 'bg-purple-500 text-white' : 'bg-[var(--bg-card)] border-[var(--border)]'}`}
+                                        className={`flex-1 py-3 rounded-xl font-bold ${targetReps === String(num) ? 'bg-[var(--primary)] text-[var(--on-primary)]' : 'bg-[var(--bg-card)] border-[var(--border)]'}`}
                                     >
                                         {num}
                                     </button>
@@ -357,7 +349,7 @@ export default function NewGoal() {
                         <button
                             onClick={handleTargetContinue}
                             disabled={!targetWeight}
-                            className="w-full py-4 bg-purple-500 text-white font-bold rounded-xl shadow-lg shadow-purple-500/20"
+                            className="w-full py-4 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl"
                         >
                             Continuar
                         </button>
@@ -418,7 +410,7 @@ export default function NewGoal() {
                                     <button
                                         key={level.id}
                                         onClick={() => setExperienceLevel(level.id)}
-                                        className={`w-full p-3 rounded-xl border text-left flex justify-between items-center ${experienceLevel === level.id ? 'bg-purple-500/20 border-purple-500' : 'bg-[var(--bg-card)] border-[var(--border)]'}`}
+                                        className={`w-full p-3 rounded-xl border text-left flex justify-between items-center ${experienceLevel === level.id ? 'bg-[var(--primary)]/20 border-[var(--primary)]' : 'bg-[var(--bg-card)] border-[var(--border)]'}`}
                                     >
                                         <span>{level.label}</span>
                                         <span className="text-xs opacity-50">{level.desc}</span>
@@ -430,7 +422,7 @@ export default function NewGoal() {
                         <button
                             onClick={handleSubmit}
                             disabled={saving || !currentOneRepMax || !experienceLevel}
-                            className="w-full py-4 bg-purple-500 text-white font-bold rounded-xl mt-4"
+                            className="w-full py-4 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl mt-4"
                         >
                             {saving ? <Loader2 className="animate-spin mx-auto" /> : 'Crear Plan Personalizado'}
                         </button>

@@ -150,7 +150,7 @@ export default function Profile() {
                             >
                                 {!avatarReady && (
                                     <span
-                                        className="absolute inset-0 flex items-center justify-center text-xl font-bold text-white bg-[var(--primary)]"
+                                        className="absolute inset-0 flex items-center justify-center text-xl font-bold text-[var(--on-primary)] bg-[var(--primary)]"
                                         aria-hidden
                                     >
                                         {getInitials()}
@@ -171,7 +171,7 @@ export default function Profile() {
                             </button>
                         ) : (
                             <div
-                                className="w-[88px] h-[88px] rounded-full bg-[var(--primary)] flex items-center justify-center text-2xl font-bold text-white ring-2 ring-[var(--primary)]/40 ring-offset-2 ring-offset-[var(--bg-card)]"
+                                className="w-[88px] h-[88px] rounded-full bg-[var(--primary)] flex items-center justify-center text-2xl font-bold text-[var(--on-primary)] ring-2 ring-[var(--primary)]/40 ring-offset-2 ring-offset-[var(--bg-card)]"
                                 aria-hidden
                             >
                                 {getInitials()}
@@ -183,11 +183,11 @@ export default function Profile() {
                             onClick={handleAvatarClick}
                             disabled={loading}
                             aria-label="Cambiar foto de perfil"
-                            className="absolute -bottom-0.5 -right-0.5 w-9 h-9 min-w-[36px] min-h-[36px] bg-[var(--primary)] rounded-full border-2 border-[var(--bg-card)] flex items-center justify-center shadow-md hover:brightness-110 disabled:opacity-50"
+                            className="absolute -bottom-0.5 -right-0.5 w-9 h-9 min-w-[36px] min-h-[36px] bg-[var(--primary)] text-[var(--on-primary)] rounded-full border-2 border-[var(--bg-card)] flex items-center justify-center shadow-md hover:brightness-110 disabled:opacity-50"
                         >
                             {loading
                                 ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                : <Camera className="w-4 h-4 text-white" />}
+                                : <Camera className="w-4 h-4" />}
                         </button>
                         <input
                             type="file"
@@ -250,7 +250,7 @@ export default function Profile() {
                             <p className="text-[10px] text-[var(--text-secondary)]">Rutinas</p>
                         </div>
                         <div className="text-center border-x border-[var(--border)]">
-                            <Scale className="w-4 h-4 text-[var(--accent)] mx-auto mb-1" aria-hidden />
+                            <Scale className="w-4 h-4 text-[var(--primary)] mx-auto mb-1" aria-hidden />
                             <p className="text-lg font-bold tabular-nums text-white">{user._count.bodyLogs ?? 0}</p>
                             <p className="text-[10px] text-[var(--text-secondary)]">Mediciones</p>
                         </div>
@@ -269,8 +269,8 @@ export default function Profile() {
                     to="/body"
                     className="flex items-center gap-3 min-h-[52px] px-4 py-3 border-b border-[var(--border)] active:bg-[var(--bg-dark)]/60"
                 >
-                    <span className="w-9 h-9 rounded-xl bg-[var(--accent)]/15 flex items-center justify-center shrink-0">
-                        <Scale className="w-4 h-4 text-[var(--accent)]" aria-hidden />
+                    <span className="w-9 h-9 rounded-xl bg-[var(--primary)]/15 flex items-center justify-center shrink-0">
+                        <Scale className="w-4 h-4 text-[var(--primary)]" aria-hidden />
                     </span>
                     <span className="flex-1 font-medium text-sm text-left">Cuerpo y mediciones</span>
                     <ChevronRight className="w-4 h-4 text-[var(--text-secondary)]" aria-hidden />
@@ -325,7 +325,7 @@ export default function Profile() {
                                     setShowAvatarModal(false);
                                     handleAvatarClick();
                                 }}
-                                className="mt-4 w-full min-h-[48px] flex items-center justify-center gap-2 py-3 bg-[var(--primary)] text-white rounded-2xl font-medium"
+                                className="mt-4 w-full min-h-[48px] flex items-center justify-center gap-2 py-3 bg-[var(--primary)] text-[var(--on-primary)] rounded-2xl font-medium"
                             >
                                 <Camera size={18} aria-hidden />
                                 Cambiar foto

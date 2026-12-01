@@ -1,11 +1,11 @@
 {
     "name": "NexLift",
     "short_name": "NexLift",
-    "description": "Tu app de gimnasio para registrar y trackear tu progreso",
+    "description": "Entrenamiento, progreso y diario de nutrición",
     "start_url": "/",
     "display": "standalone",
-    "background_color": "#0a0a0a",
-    "theme_color": "#8b5cf6",
+    "background_color": "#000000",
+    "theme_color": "#000000",
     "orientation": "portrait",
     "icons": [
         {

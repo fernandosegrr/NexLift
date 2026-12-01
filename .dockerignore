@@ -45,6 +45,7 @@
 !server/deploy/*.mjs
 !server/deploy/operations-catalog.json
 !server/deploy/coach-catalog.json
+!server/deploy/release-catalog-extensions.json
 !server/staging/
 !server/staging/container.mjs
 !server/staging/egress.mjs

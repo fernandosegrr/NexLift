@@ -32,10 +32,10 @@ function download(data, name) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function SyncStatus() {
-    return <><OfflineStorageStatus /><OperationStatus /><LegacySyncStatus /></>;
+export default function SyncStatus({ showDraftNotice = true }) {
+    return <><OfflineStorageStatus /><OperationStatus /><LegacySyncStatus showDraftNotice={showDraftNotice} /></>;
 }
-function LegacySyncStatus() {
+function LegacySyncStatus({ showDraftNotice }) {
     const { user } = useAuth();
     const [state, setState] = useState(() => readState(user?.id));
     useEffect(() => {
@@ -50,7 +50,7 @@ function LegacySyncStatus() {
     const needsReview = pending.some(item => ['blocked', 'conflict', 'paused'].includes(item.status));
     const syncing = pending.some(item => item.status === 'syncing');
     const temporary = pending.some(item => item.status === 'temporary_error');
-    if (!state.error && !state.items.length && !state.legacy && !state.drafts.length) return null;
+    if (!state.error && !state.items.length && !state.legacy && (!showDraftNotice || !state.drafts.length)) return null;
     return (
         <details className="mb-3 border border-[var(--border)] rounded-xl p-3 text-xs">
             <summary className="cursor-pointer" aria-live="polite">

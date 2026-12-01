@@ -272,7 +272,7 @@ export default function CreateRoutine() {
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex-1 flex flex-col sm:flex-row items-center justify-center gap-1.5 py-2 px-2 rounded-md text-[11px] sm:text-sm font-medium transition-all ${isActive
-                  ? 'bg-[var(--primary)] text-white shadow-md'
+                  ? 'bg-[var(--primary)] text-[var(--on-primary)] shadow-md'
                   : 'text-[var(--text-secondary)] hover:bg-white/5'
                   }`}
               >
@@ -303,7 +303,7 @@ export default function CreateRoutine() {
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setSelectedTemplate(template.id); }}
                     className="p-4 flex gap-4 cursor-pointer active:bg-white/5"
                   >
-                    <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-[var(--primary)] to-purple-800 flex items-center justify-center shrink-0 shadow-lg">
+                    <div className="w-14 h-14 rounded-xl bg-[var(--bg-card-hover)] flex items-center justify-center shrink-0 shadow-lg">
                       <Dumbbell className="w-7 h-7 text-white" />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -349,7 +349,7 @@ export default function CreateRoutine() {
             <button
               onClick={handleSelectTemplate}
               disabled={!selectedTemplate || saving}
-              className="fixed bottom-6 left-4 right-4 z-40 py-4 bg-[var(--primary)] text-white font-bold rounded-xl shadow-xl disabled:opacity-50 disabled:translate-y-20 transition-all flex items-center justify-center gap-2 active:scale-95"
+              className="fixed bottom-6 left-4 right-4 z-40 py-4 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl shadow-xl disabled:opacity-50 disabled:translate-y-20 transition-all flex items-center justify-center gap-2 active:scale-95"
             >
               {saving ? 'Procesando...' : 'Usar Plantilla Seleccionada'}
             </button>
@@ -500,7 +500,7 @@ export default function CreateRoutine() {
             <button
               onClick={handleSaveManual}
               disabled={saving}
-              className="fixed bottom-6 left-4 right-4 z-40 py-4 bg-[var(--primary)] text-white font-bold rounded-xl shadow-xl shadow-[var(--primary)]/20 disabled:opacity-50 active:scale-95 transition-transform flex items-center justify-center gap-2"
+              className="fixed bottom-6 left-4 right-4 z-40 py-4 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl shadow-xl shadow-[var(--primary)]/20 disabled:opacity-50 active:scale-95 transition-transform flex items-center justify-center gap-2"
             >
               {saving ? 'Guardando...' : <><Save size={20} /> Guardar Rutina</>}
             </button>
@@ -578,7 +578,7 @@ export default function CreateRoutine() {
             <button
               onClick={handleImportJson}
               disabled={jsonStatus === 'loading' || !jsonText.trim()}
-              className="w-full py-4 bg-[var(--primary)] rounded-xl font-bold flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.98] transition-transform"
+              className="w-full py-4 bg-[var(--primary)] text-[var(--on-primary)] rounded-xl font-bold flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.98] transition-transform"
             >
               <Upload size={20} /> Importar Rutina
             </button>
@@ -603,7 +603,7 @@ export default function CreateRoutine() {
             </div>
             <Link
               to="/ai-routine/setup"
-              className="inline-flex items-center justify-center gap-2 w-full py-4 bg-[var(--primary)] rounded-xl font-bold active:scale-[0.98] transition-transform"
+              className="inline-flex items-center justify-center gap-2 w-full py-4 bg-[var(--primary)] text-[var(--on-primary)] rounded-xl font-bold active:scale-[0.98] transition-transform"
             >
               <Sparkles size={18} /> Configurar mi rutina IA
             </Link>
@@ -637,7 +637,7 @@ export default function CreateRoutine() {
               <div className="space-y-2">
                 {/* Create Custom */}
                 <button onClick={() => addExerciseToDay(activeDayIndex, exerciseSearch, true)} className="w-full p-4 bg-[var(--primary)]/10 border border-[var(--primary)]/30 rounded-xl flex items-center gap-3 text-left">
-                  <div className="w-10 h-10 rounded-full bg-[var(--primary)] flex items-center justify-center"><Plus size={20} className="text-white" /></div>
+                  <div className="w-10 h-10 rounded-full bg-[var(--primary)] flex items-center justify-center"><Plus size={20} className="text-[var(--on-primary)]" /></div>
                   <div>
                     <span className="font-bold text-[var(--primary)]">Crear "{exerciseSearch}"</span>
                     <p className="text-xs opacity-70">Añadir como personalizado</p>

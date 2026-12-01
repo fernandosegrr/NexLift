@@ -1286,7 +1286,7 @@ export default function ExportReport() {
                             type="button"
                             onClick={() => setPeriod(p.id)}
                             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${period === p.id
-                                ? 'bg-[var(--primary)] text-white shadow-lg shadow-purple-900/20'
+                                ? 'bg-[var(--primary)] text-[var(--on-primary)]'
                                 : 'bg-[var(--bg-dark)] text-[var(--text-secondary)] hover:text-white'
                                 }`}
                         >
@@ -1334,7 +1334,7 @@ export default function ExportReport() {
                     <div className="space-y-4">
                         {/* Stats Grid - 4 columns */}
                         <div className="grid grid-cols-4 gap-2">
-                            <StatBox val={computed.trainingDays} label="Días" color="text-purple-400" />
+                            <StatBox val={computed.trainingDays} label="Días" color="text-[var(--primary)]" />
                             <StatBox val={computed.totalSessions} label="Sesiones" />
                             <StatBox val={computed.prsCount} label="PRs" color="text-yellow-400" />
                             <StatBox val={computed.weightChange} label="Peso" isDelta />
@@ -1478,7 +1478,7 @@ export default function ExportReport() {
                                 </span>
                             )}
                             {computed.photos.length > 0 && (
-                                <span className="text-[10px] bg-purple-500/10 text-purple-400 px-2 py-1 rounded-full border border-purple-500/20">
+                                <span className="text-[10px] bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-1 rounded-full border border-[var(--primary)]/20">
                                     {computed.photos.length} fotos
                                 </span>
                             )}
@@ -1491,7 +1491,7 @@ export default function ExportReport() {
             <button
                 onClick={generatePDF}
                 disabled={generating || !computed.hasData}
-                className="w-full bg-[var(--primary)] text-white py-4 rounded-xl font-bold shadow-lg shadow-purple-500/20 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed relative overflow-hidden group"
+                className="w-full bg-[var(--primary)] text-[var(--on-primary)] py-4 rounded-xl font-bold active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed relative overflow-hidden group"
             >
                 <div className="relative z-10 flex items-center justify-center gap-2">
                     {generating ? (

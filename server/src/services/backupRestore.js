@@ -1,5 +1,6 @@
 import { ENTITY_NAMES, delegate, canonical, checksum, jsonCopy, PROFILE_FIELDS, MODELS, BackupError } from './backupFormat.js';
 import { readBackup } from './backupLegacy.js';
+import { Prisma } from '@prisma/client';
 
 export function mappedId(source, targetUserId, name, id) {
     return source.userId === targetUserId ? id : `nx4_${checksum(['nexlift:restore:v4', source.identifier, targetUserId, name, id])}`;
@@ -57,6 +58,15 @@ export async function restoreBackup(prisma, input, targetUserId, { dryRun = true
                             stats[name].rejected++;
                             throw new BackupError('Ya existe otro TrainingProfile en la cuenta destino.', 409);
                         }
+                        const diaryConflict = name === 'DiaryDay'
+                            ? await tx.diaryDay.findUnique({ where: { userId_date: { userId: targetUserId, date: row.date } } })
+                            : name === 'DiaryPreferences' && await tx.diaryPreferences.findUnique({ where: { userId: targetUserId } });
+                        if (diaryConflict) {
+                            stats[name].rejected++;
+                            throw new BackupError(name === 'DiaryDay'
+                                ? `Ya existe un día de Diario en la cuenta destino para ${row.date}.`
+                                : 'Ya existen preferencias de Diario en la cuenta destino.', 409);
+                        }
                         plans.push({ name, row });
                         stats[name].created++;
                     }
@@ -67,7 +77,11 @@ export async function restoreBackup(prisma, input, targetUserId, { dryRun = true
                     if (p.update) {
                         const { id, ...data } = p.row;
                         await tx.user.update({ where: { id }, data });
-                    } else await tx[delegate(p.name)].create({ data: p.row });
+                    } else {
+                        const data = p.name === 'DiaryPreferences' && p.row.energyProfile === null
+                            ? { ...p.row, energyProfile: Prisma.DbNull } : p.row;
+                        await tx[delegate(p.name)].create({ data });
+                    }
                 }
                 // Verify persisted scalar values and all mapped foreign keys before commit.
                 for (const name of ENTITY_NAMES.filter(n => n !== 'User')) {

@@ -1,0 +1,333 @@
+// Uses only a new loopback cluster, synthetic records and isolated subprocesses.
+import assert from 'node:assert/strict';
+import { execFile, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { copyFile, cp, mkdir, mkdtemp, readFile, realpath, readdir, symlink, writeFile } from 'node:fs/promises';
+import { createServer, request as forwardHttp } from 'node:http';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { PrismaClient } from '@prisma/client';
+import jwt from 'jsonwebtoken';
+import { pgExecutable, serverDir } from '../audit/postgresql/audit-tools.mjs';
+import { businessCatalog } from '../deploy/releaseGate.js';
+import { releasePreflight } from '../deploy/release-preflight.mjs';
+import { startRelease } from '../deploy/release-http.mjs';
+import { cleanStageEnvironment } from '../staging/environment.mjs';
+import { freePort } from '../staging/local.mjs';
+import { readMigrationHistory } from '../src/services/migrationHistory.js';
+import { fakeProviders } from './fixtures/phase7-providers.js';
+
+assert.equal(process.argv.length, 2, 'No external destinations are accepted');
+const parent = path.join(homedir(), '.codex/artifacts/nexlift-diary-release');
+await mkdir(parent, { recursive: true });
+const root = await mkdtemp(path.join(parent, 'review-'));
+console.log('Ensayo local aislado: ' + root);
+const data = path.join(root, 'pgdata');
+const env = { ...cleanStageEnvironment(), NODE_ENV: 'production', OPENAI_API_KEY: '',
+    NEXLIFT_DIARY_PHOTO_ENABLED: 'false', NEXLIFT_DIARY_PRODUCTS_ENABLED: 'false' };
+const port = String(await freePort());
+const marker = 'NEXLIFT_PHASE31_DISPOSABLE:' + randomUUID();
+const role = 'nexlift_diary_release';
+const connection = ['-h', '127.0.0.1', '-p', port, '-U', role];
+const clients = [];
+const currentMigration = '202611300002_diary_activity_quick';
+const date = '2026-11-30';
+const owner = 'release-diary-a';
+const copyOwner = 'release-diary-b';
+const migrationFile = fileURLToPath(new URL('../deploy/release-migrate.mjs', import.meta.url));
+const healthcheck = fileURLToPath(new URL('../deploy/http-healthcheck.mjs', import.meta.url));
+const evidence = { checked: [], modelCalls: 0, externalAttempts: 0 };
+const nativeFetch = globalThis.fetch;
+globalThis.fetch = (input, options) => {
+    if (new URL(input?.url ?? input).hostname !== '127.0.0.1') {
+        evidence.externalAttempts++;
+        throw new Error('External traffic blocked in the rehearsal');
+    }
+    return nativeFetch(input, { ...options, redirect: 'error' });
+};
+
+function run(executable, args, options = {}) {
+    const result = spawnSync(executable, args, { env, cwd: root, windowsHide: true, encoding: 'utf8', timeout: 55000, ...options });
+    assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr);
+    return result.stdout;
+}
+const pg = (command, args, options) => run(pgExecutable(command), args, options);
+async function target(label) {
+    assert.match(label, /^[a-f0-9_]+$/);
+    const name = `nexlift_ops_test_phase6_${label}_${randomUUID().replaceAll('-', '').slice(0, 16)}`;
+    const args = [...connection, '-d', name];
+    pg('createdb', [...connection, name]);
+    const url = `postgresql://${role}@127.0.0.1:${port}/${name}`;
+    const db = new PrismaClient({ datasources: { db: { url } } });
+    clients.push(db);
+    const [identity] = await db.$queryRaw`SELECT current_setting('data_directory') AS data, inet_server_port()::text AS port`;
+    assert.equal(await realpath(identity.data), await realpath(data));
+    assert.equal(identity.port, port);
+    pg('psql', ['-X', '-w', '-q', '-v', 'ON_ERROR_STOP=1', ...args, '-f', '-'], { input: `
+        COMMENT ON DATABASE "${name}" IS '${marker}';
+        ALTER DATABASE "${name}" SET nexlift.phase31_disposable TO '${marker}';
+        ALTER DATABASE "${name}" SET nexlift.phase6_disposable TO '${marker}';` });
+    return { args, url, db };
+}
+const migrationEnv = targetDb => ({ ...env, NEXLIFT_RELEASE_MODE: 'rehearsal',
+    NEXLIFT_RELEASE_DATABASE_URL: targetDb.url, NEXLIFT_DISPOSABLE_MARKER: marker });
+function migrate(targetDb, entry = migrationFile) {
+    assert.match(run(process.execPath, [entry], { env: migrationEnv(targetDb) }), /Disposable migration complete/);
+}
+const history = targetDb => targetDb.db.$transaction(tx => readMigrationHistory(tx));
+
+async function stagePhase2Job() {
+    const stage = path.join(root, 'phase2-server');
+    await mkdir(path.join(stage, 'deploy'), { recursive: true });
+    await copyFile(migrationFile, path.join(stage, 'deploy/release-migrate.mjs'));
+    await symlink(path.join(serverDir, 'node_modules'), path.join(stage, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+    const source = path.join(serverDir, 'prisma');
+    const migrations = path.join(stage, 'prisma/migrations');
+    await mkdir(migrations, { recursive: true });
+    for (const name of await readdir(path.join(source, 'migrations'))) {
+        if (name !== currentMigration) await cp(path.join(source, 'migrations', name), path.join(migrations, name), { recursive: true });
+    }
+    const current = await readFile(path.join(source, 'schema.prisma'), 'utf8');
+    const oldFields = /^ {2}(?:diaryMealTemplates|durationMin Float\?|source +String\?|barcode +String\?|energyProfile Json\?)[^\r\n]*\r?\n/gm;
+    assert.equal([...current.matchAll(oldFields)].length, 5, 'Unexpected Phase 3 fields in schema');
+    const staged = current.replace(oldFields, '').replace(/\r?\nmodel DiaryMealTemplate \{[\s\S]*?\r?\n\}\r?\n/, '\n');
+    assert(!staged.includes('DiaryMealTemplate'));
+    await writeFile(path.join(stage, 'prisma/schema.prisma'), staged);
+    return path.join(stage, 'deploy/release-migrate.mjs');
+}
+
+const phase2Tables = {
+    User: [], Routine: [], RoutineDay: [], Exercise: [], WorkoutLog: ['durationMin'], SetLog: [],
+    CardioSession: [], CardioSegment: [], BodyLog: [], DiaryDay: [], DiaryEntry: ['source', 'barcode'],
+    DiaryPreferences: ['energyProfile'], DiaryEntryReceipt: [],
+};
+async function snapshot({ db }) {
+    const entries = [];
+    for (const [name, added] of Object.entries(phase2Tables)) {
+        const [result] = await db.$queryRawUnsafe(`SELECT coalesce(jsonb_agg(to_jsonb(t) - ARRAY[${added.map(field => `'${field}'`).join(',')}]::text[] ORDER BY id), '[]') AS rows FROM public."${name}" t`);
+        entries.push([name, result.rows]);
+    }
+    return Object.fromEntries(entries);
+}
+
+async function saveCatalog({ db }, name) {
+    const source = await readFile(path.join(serverDir, 'audit/postgresql/catalog.sql'), 'utf8');
+    const catalog = await db.$transaction(async tx => {
+        await tx.$executeRawUnsafe('SET LOCAL search_path=pg_catalog');
+        const [record] = await tx.$queryRawUnsafe(source.slice(source.indexOf('WITH tables AS'), source.lastIndexOf('COMMIT;')));
+        return businessCatalog(Object.values(record)[0]);
+    });
+    await writeFile(path.join(root, name), JSON.stringify(catalog, null, 2) + '\n', { mode: 0o600 });
+}
+
+function seed(phase2) {
+    pg('psql', ['-X', '-w', '-q', '-v', 'ON_ERROR_STOP=1', ...phase2.args, '-f', '-'], { input: `
+        BEGIN;
+        INSERT INTO "User" (id,username,email,"passwordHash","firstName","lastName","birthDate","updatedAt")
+          VALUES ('${owner}','release-ana','ana@synthetic.invalid','test-hash','Ana','Local','1995-10-20 12:00Z',now());
+        INSERT INTO "Routine" (id,name,"userId","updatedAt") VALUES ('review-routine','Plan de fuerza','${owner}',now());
+        INSERT INTO "RoutineDay" (id,"dayName","routineId",weekday) VALUES ('review-day','Empuje','review-routine',1);
+        INSERT INTO "Exercise" (id,name,"routineDayId","targetSets","targetReps")
+          VALUES ('review-exercise','Press de banca','review-day',1,'8');
+        INSERT INTO "WorkoutLog" (id,date,"exerciseId",notes)
+          VALUES ('review-strength','2026-12-01 03:45:00','review-exercise','Nota fase 2');
+        INSERT INTO "SetLog" (id,"setNumber",weight,reps,rpe,completed,"workoutLogId")
+          VALUES ('review-set',1,60,8,8,true,'review-strength');
+        INSERT INTO "CardioSession" (id,date,"userId",activity,"updatedAt")
+          VALUES ('review-cardio','2026-12-01 03:20:00','${owner}','caminadora',now());
+        INSERT INTO "CardioSegment" (id,"sessionId","durationMin",incline,speed) VALUES
+          ('review-segment','review-cardio',20,0,4.8);
+        INSERT INTO "BodyLog" (id,date,"userId",weight,"creatineTaken")
+          VALUES ('review-body','2026-11-30 13:00:00','${owner}',75,true);
+        INSERT INTO "DiaryDay" (id,"userId",date,"waterMl",steps,notes,supplements)
+          VALUES ('review-diary','${owner}','${date}',750,6200,'Colación de prueba',ARRAY['Magnesio']);
+        INSERT INTO "DiaryEntry" (id,"dayId",meal,name,grams,"baseGrams",kcal,protein,carbs,fat,"foodKey") VALUES
+          ('d_${'1'.repeat(64)}','review-diary','breakfast','Plátano',120,100,89,1.1,22.8,0.3,'cnf-2015:1'),
+          ('d_${'2'.repeat(64)}','review-diary','lunch','Tostadas de prueba',90,100,255,11,42,6,NULL);
+        INSERT INTO "DiaryPreferences" (id,"userId","cupMl",sections,kcal,protein,carbs,fat)
+          VALUES ('review-goals','${owner}',300,ARRAY['water','steps','notes','supplements'],2200,140,250,65);
+        INSERT INTO "DiaryEntryReceipt" (id,"userId",hash) VALUES ('d_${'1'.repeat(64)}','${owner}','${'a'.repeat(64)}');
+        COMMIT;` });
+}
+
+let started = false;
+let live;
+let proxy;
+try {
+    pg('initdb', ['-D', data, '-U', role, '--auth=trust', '--no-locale', '--encoding=UTF8']);
+    pg('pg_ctl', ['-D', data, '-l', path.join(root, 'postgres.private.log'), '-o', `-h 127.0.0.1 -p ${port} -c timezone=UTC`, '-w', 'start'], { stdio: 'ignore' });
+    started = true;
+    const pid = (await readFile(path.join(data, 'postmaster.pid'), 'utf8')).split(/\r?\n/);
+    assert.equal(await realpath(pid[1]), await realpath(data));
+    assert.equal(pid[3], port);
+    const phase2 = await target('a2');
+    migrate(phase2, await stagePhase2Job());
+    seed(phase2);
+    const original = await snapshot(phase2);
+    const baseHistory = await history(phase2);
+    assert.deepEqual(baseHistory.pending, [currentMigration]);
+    assert.equal(baseHistory.rows.length, 5);
+    await saveCatalog(phase2, 'catalog-phase2.json');
+    const archive = path.join(root, 'phase2.dump');
+    pg('pg_dump', [...phase2.args, '--format=custom', '--file', archive]);
+    const upgraded = await target('a3');
+    pg('pg_restore', [...upgraded.args, '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', archive]);
+    assert.deepEqual(await snapshot(upgraded), original);
+    assert.deepEqual((await history(upgraded)).rows, baseHistory.rows);
+    await assert.rejects(releasePreflight(upgraded.db), /migraciones requeridas pendientes/);
+    evidence.checked.push('Fase 2: volcado y restauración en base vacía con el historial intacto');
+
+    migrate(upgraded);
+    const migrated = await history(upgraded);
+    assert.deepEqual(migrated.pending, []);
+    assert.equal(migrated.rows.length, 6);
+    assert.deepEqual(migrated.rows.filter(row => row.migration_name !== currentMigration), baseHistory.rows);
+    assert.deepEqual(await snapshot(upgraded), original);
+    assert.deepEqual(await snapshot(phase2), original);
+    await saveCatalog(upgraded, 'catalog-phase3.json');
+    migrate(upgraded);
+    assert.deepEqual((await history(upgraded)).rows, migrated.rows);
+    assert.deepEqual(await snapshot(upgraded), original);
+    evidence.checked.push('Job del Dockerfile: solo Fase 3 aplicada, segundo intento sin cambios y datos de Fase 2 intactos');
+    console.log(evidence.checked.join('\n'));
+    const preflight = await releasePreflight(upgraded.db);
+    assert.equal(preflight.appliedMigrations, 6);
+    assert.equal(preflight.counts.DiaryMealTemplate, 0);
+    assert.equal(preflight.counts.DiaryEntry, 2);
+
+    const jwtSecret = randomUUID() + randomUUID();
+    const host = '127.0.0.1';
+    const rejected = () => { evidence.modelCalls++; throw new Error('Real models blocked in the rehearsal'); };
+    const blockedProduct = () => { evidence.externalAttempts++; throw new Error('Product network blocked in the rehearsal'); };
+    const exits = [];
+    live = await startRelease({ env: { ...migrationEnv(upgraded), NEXLIFT_HTTP_TRANSPORT: 'express', NEXLIFT_REPLICAS: '1',
+        NEXLIFT_BIND_HOST: host, PORT: String(await freePort()), JWT_SECRET: jwtSecret, NEXLIFT_TRUSTED_PROXY_CIDRS: '127.0.0.1/32' },
+    providers: fakeProviders({ diaryPhotoProvider: rejected, diaryProductProvider: blockedProduct, coachProvider: rejected, chooseExercisesForDay: rejected }),
+    signals: new EventEmitter(), exit: code => exits.push(code) });
+    const appPort = live.server.address().port;
+    proxy = createServer((incoming, outgoing) => {
+        const upstream = forwardHttp({ host, port: appPort, path: incoming.url, method: incoming.method,
+            headers: { ...incoming.headers, 'x-forwarded-for': incoming.socket.remoteAddress, 'x-forwarded-proto': 'http' } }, response => {
+            outgoing.writeHead(response.statusCode, response.headers);
+            response.pipe(outgoing);
+        });
+        upstream.on('error', () => { if (!outgoing.headersSent) outgoing.writeHead(502); outgoing.end(); });
+        outgoing.on('close', () => upstream.destroy());
+        incoming.pipe(upstream);
+    });
+    await new Promise((resolve, reject) => { proxy.once('error', reject); proxy.listen(0, host, resolve); });
+    const proxyPort = proxy.address().port;
+    const origin = `http://${host}:${proxyPort}`;
+    for (const checkedPort of [appPort, proxyPort]) {
+        await promisify(execFile)(process.execPath, [healthcheck], {
+            env: { ...env, PORT: String(checkedPort) }, windowsHide: true, timeout: 8000,
+        });
+    }
+    assert.equal((await (await fetch(origin + '/api/health')).json()).status, 'ok');
+    assert.match(await (await fetch(origin + '/diary')).text(), /<div id="root">/);
+    assert.match(await (await fetch(origin + '/sw.js')).text(), /diary-activity-phase3/);
+    const request = async (route, { account = owner, method = 'GET', body } = {}) => {
+        const token = jwt.sign({ userId: account, tokenVersion: 0 }, jwtSecret, { expiresIn: '5m' });
+        const response = await fetch(origin + '/api' + route, { method,
+            headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+            ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(5000) });
+        const json = await response.json();
+        assert.equal(response.status, 200, `${method} ${route}: ${JSON.stringify(json)}`);
+        return json;
+    };
+    const diary = '/diary/' + date;
+    const originalDay = await request(diary);
+    assert.equal(originalDay.preferences.kcal, 2200);
+    assert.equal(originalDay.preferences.cupMl, 300);
+    assert.equal(originalDay.day.steps, 6200);
+    assert(originalDay.day.creatineTaken);
+    assert.deepEqual(originalDay.activity.sessions.map(row => row.id).sort(), ['review-cardio', 'review-strength']);
+    assert.equal(originalDay.activity.sessions.find(row => row.id === 'review-strength').kcal, null);
+    const workout = await request('/workouts/review-strength');
+    assert.deepEqual(workout.sets.map(({ weight, reps, completed }) => [weight, reps, completed]), [[60, 8, true]]);
+    const prefs = await request(diary + '/preferences', { method: 'PUT', body: { ...originalDay.preferences,
+        energyProfile: { equation: 'male', level: 'low', heightCm: 175 } } });
+    for (const durationMin of [25, 30, 30]) {
+        const result = await request(diary + '/activity/strength/review-strength', { method: 'PUT', body: { durationMin } });
+        assert.equal(result.preferences.kcal, 2200);
+        assert.equal(result.activity.referenceKcal, prefs.activity.referenceKcal);
+        assert.equal(result.activity.sessions.length, 2);
+        assert.equal(result.activity.sessions.filter(row => row.id === 'review-strength').length, 1);
+        const session = result.activity.sessions.find(row => row.id === 'review-strength');
+        assert.equal(session.durationMin, durationMin);
+        assert.equal(session.kcal, durationMin === 25 ? 115 : 138);
+    }
+    const beforeExport = await request(diary);
+    assert.equal(beforeExport.activity.sessions.find(row => row.id === 'review-strength').kcal, 138);
+    assert.equal(beforeExport.activity.sessions.find(row => row.id === 'review-cardio').durationMin, 20);
+    evidence.checked.push('Healthcheck de release aprobado directo y por proxy local; SPA, service worker, Diario y Entrenamiento accesibles');
+    evidence.checked.push('Actividad sin duplicados, meta 2200 kcal y gasto recalculado');
+    const manual = { baseGrams: 100, kcal: 250, protein: 9, carbs: 34, fat: 9, source: 'label' };
+    for (const [kind, name, servings] of [['recipe', 'Tostadas para dos', 2], ['meal', 'Colación guardada', 1]]) {
+        await request(diary + '/templates', { method: 'POST', body: { kind, name, servings, requestId: randomUUID(),
+            items: [{ name: 'Tostadas', quantity: 80, unit: 'g', manual }] } });
+    }
+    await upgraded.db.user.create({ data: { id: copyOwner, username: 'release-bea', email: 'bea@synthetic.invalid',
+        passwordHash: 'other-test-hash', firstName: 'Bea', lastName: 'Local' } });
+    const portable = await request('/backup/export');
+    assert.equal(portable.backupSchemaVersion, 8);
+    const dry = await request('/backup/import?dryRun=true&restoreProfile=true', { account: copyOwner, method: 'POST', body: portable });
+    assert.equal(dry.stats.DiaryMealTemplate.wouldCreate, 2);
+    assert.equal(dry.stats.WorkoutLog.wouldCreate, 1);
+    assert.equal(dry.stats.CardioSegment.wouldCreate, 1);
+    const restored = await request('/backup/import?restoreProfile=true', { account: copyOwner, method: 'POST', body: portable });
+    assert.equal(restored.stats.DiaryMealTemplate.created, 2);
+    assert.equal(restored.stats.DiaryEntry.created, 2);
+    const repeatedRestore = await request('/backup/import?restoreProfile=true', { account: copyOwner, method: 'POST', body: portable });
+    assert.equal(repeatedRestore.stats.DiaryMealTemplate.unchanged, 2);
+    assert.equal(repeatedRestore.stats.WorkoutLog.unchanged, 1);
+    const copyDay = await request(diary, { account: copyOwner });
+    assert.deepEqual(copyDay.preferences, beforeExport.preferences);
+    for (const key of ['waterMl', 'steps', 'notes', 'creatineTaken', 'nutrition']) assert.deepEqual(copyDay.day[key], beforeExport.day[key]);
+    const withoutId = ({ type, title, durationMin, kcal }) => [type, title, durationMin, kcal];
+    assert.deepEqual(copyDay.activity.sessions.map(withoutId), beforeExport.activity.sessions.map(withoutId));
+    assert.equal(copyDay.activity.referenceKcal, beforeExport.activity.referenceKcal);
+    const restoredTrend = await request(diary + '/trends', { account: copyOwner });
+    assert.deepEqual(restoredTrend, await request(diary + '/trends'));
+    assert.equal(restoredTrend.days.find(row => row.date === date).weight, 75);
+    const templates = await request(diary + '/templates', { account: copyOwner });
+    assert.deepEqual(templates.map(row => [row.kind, row.name, row.servings, row.items[0].source]).sort(),
+        [['meal', 'Colación guardada', 1, 'label'], ['recipe', 'Tostadas para dos', 2, 'label']]);
+    evidence.checked.push('Restauración v8: recetas, comidas, ingesta, pasos, fuerza, cardio, peso y referencia reproducidos');
+    await new Promise(resolve => proxy.close(resolve));
+    proxy = undefined;
+    await live.shutdown();
+    live = undefined;
+    assert.deepEqual(exits, [0]);
+
+    const full = path.join(root, 'system-phase3');
+    const recoveryFile = path.join(serverDir, 'deploy/release-recovery.mjs');
+    const recovery = (action, t) => JSON.parse(run(process.execPath, [recoveryFile, action, full, '--acknowledge-sensitive'], {
+        env: { ...env, NEXLIFT_RECOVERY_DATABASE_URL: t.url,
+            ...(path.isAbsolute(pgExecutable('psql')) ? { NEXLIFT_TEST_PG_BIN: path.dirname(pgExecutable('psql')) } : {}) }
+    }));
+    assert.equal(recovery('system-dump', upgraded).restoreRequired, true);
+    const recovered = await target('a4');
+    assert.equal(recovery('system-restore', recovered).verified, true);
+    assert.deepEqual(await snapshot(recovered), await snapshot(upgraded));
+    assert.deepEqual((await history(recovered)).rows, migrated.rows);
+    assert.equal((await releasePreflight(recovered.db)).ready, true);
+    evidence.checked.push('Recuperación PostgreSQL completa de la misma versión verificada y preflight aprobado en el destino');
+    await recovered.db.$executeRawUnsafe('CREATE INDEX "unreviewed_diary_index" ON "DiaryEntry" (name)');
+    await assert.rejects(releasePreflight(recovered.db), /Esquema incompatible|Schema mismatch/);
+    evidence.checked.push('El preflight rechaza tanto Fase 3 pendiente como un índice no declarado');
+    assert.equal(evidence.modelCalls, 0);
+    assert.equal(evidence.externalAttempts, 0);
+    await writeFile(path.join(root, 'resultado.json'), JSON.stringify(evidence, null, 2) + '\n', { mode: 0o600 });
+    console.log(evidence.checked.slice(2).join('\n'));
+    console.log('Llamadas a modelos: 0. Tráfico externo: 0.');
+} finally {
+    globalThis.fetch = nativeFetch;
+    if (proxy?.listening) await new Promise(resolve => proxy.close(resolve));
+    await live?.shutdown();
+    await Promise.all(clients.map(db => db.$disconnect()));
+    if (started) pg('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop'], { stdio: 'ignore' });
+}

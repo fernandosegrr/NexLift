@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 import path from 'node:path';
 import jwt from 'jsonwebtoken';
 import { target, migrations, baseline, operations, history, seed, rows, sql, close, root, legacyClient } from './fixtures/phase6-environment.js';
-import { checksum, COACH_ENTITIES, HISTORY_FIELDS } from '../src/services/backupFormat.js';
+import { BACKUP_VERSION, checksum, COACH_ENTITIES, DIARY_ENTITIES, HAS_DIARY, HISTORY_FIELDS, QUICK_DIARY_ENTITIES, QUICK_DIARY_FIELDS } from '../src/services/backupFormat.js';
 import { readBackup } from '../src/services/backupLegacy.js';
 import { createCoachService } from '../src/modules/coach/service.js';
 import { createRuntime } from '../src/app/runtime.js';
@@ -15,7 +15,8 @@ import { fakeProviders } from './fixtures/phase7-providers.js';
 import { exportBackup } from '../src/services/backupExport.js';
 import { restoreBackup } from '../src/services/backupRestore.js';
 import { dumpSystemPostgres, restoreSystemPostgres } from '../src/services/postgresSystemBackup.js';
-const coachMigration = '202610230001_coach', chain = [baseline, operations, history, coachMigration];
+const coachMigration = '202610230001_coach', diaryMigration = '202611300001_diary';
+const chain = [baseline, operations, history, coachMigration, ...(HAS_DIARY ? [diaryMigration] : [])];
 const secret = 'synthetic-coach-jwt-secret'.padEnd(64, 'x');
 const evidence = { productionTouched: false, providersCalled: false, transports: {}, performance: {} };
 let db, service;
@@ -24,13 +25,14 @@ const date = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_
 before(async () => {
     db = await target('c11'); assert.equal((await migrations(db, [baseline, operations, history])).status, 0); seed(db);
     const original = await rows(db); assert.equal((await migrations(db, [coachMigration])).status, 0); assert.deepEqual(await rows(db), original);
+    if (HAS_DIARY) assert.equal((await migrations(db, [diaryMigration])).status, 0);
     service = createCoachService({ prisma: db.client });
     await db.raw.routineBlock.update({ where: { id: 'ba' }, data: { phase: 'custom' } });
     await db.raw.exercise.update({ where: { id: 'ea' }, data: { name: 'Press banca' } });
     for (let n = 0; n < 10; n++) await db.client.workoutLog.create({ data: { id: `coachlog${n}`, exerciseId: 'ea', date: new Date(Date.now() - (40 - n * 4) * 86400000), sets: { create: [1, 2, 3].map(k => ({ id: `coachset${n}_${k}`, setNumber: k, weight: 80, reps: 12, rpe: 8, completed: true })) } } });
 });
 after(async () => { await close(); await mkdir(new URL('../audit/coach/', import.meta.url), { recursive: true }); await writeFile(new URL('../audit/coach/integration.json', import.meta.url), JSON.stringify(evidence, null, 2)); });
-test('11 additive migration preserves every historical scalar and reruns idempotently', async () => { const before = await rows(db); assert.equal((await migrations(db, chain)).status, 0); assert.deepEqual(await rows(db), before); evidence.migrations = { oldRowsPreserved: true, applied: 4, PostgreSQL: db.version }; });
+test('11 additive migration preserves every historical scalar and reruns idempotently', async () => { const before = await rows(db); assert.equal((await migrations(db, chain)).status, 0); assert.deepEqual(await rows(db), before); evidence.migrations = { oldRowsPreserved: true, applied: chain.length, PostgreSQL: db.version }; });
 test('11 migration guard rejects an unmarked local database without creating Coach tables', async () => { const t = await target('c110', { marked: false }); sql(t, 'CREATE TABLE "User"(id TEXT PRIMARY KEY);'); const r = await migrations(t, [coachMigration]); assert.notEqual(r.status, 0); assert.equal((await t.raw.$queryRaw`SELECT to_regclass('public."CoachCheckIn"')::text AS table`)[0].table, null); });
 test('11 private editable optional check-ins are isolated and can be deleted', async () => { await service.saveCheckIn('A', date(), { sleepHours: 7, fatigue: 4, soreness: { legs: 2 } }); assert.equal((await service.checkIns('B')).length, 0); await service.saveCheckIn('A', date(), { energy: 3 }); assert.equal((await service.checkIns('A'))[0].sleepHours, null); await service.deleteCheckIn('B', date()); assert.equal((await service.checkIns('A')).length, 1); await service.deleteCheckIn('A', date()); assert.equal((await service.checkIns('A')).length, 0); });
 test('11 user cannot classify another account exercise and database trigger enforces ownership', async () => { await assert.rejects(service.config('B', 'ea', config), /disponible/); await assert.rejects(db.raw.coachExerciseConfig.create({ data: { userId: 'B', exerciseId: 'ea', ...config } })); assert.equal(await db.raw.coachExerciseConfig.count(), 0); });
@@ -64,11 +66,12 @@ test('11 older portable backups upgrade only after original checksums validate',
     const source = await exportBackup(db.raw, 'A');
     for (const version of [4, 5]) {
         const b = structuredClone(source); b.backupSchemaVersion = version;
-        for (const name of COACH_ENTITIES) { delete b.data[name]; delete b.manifest[name]; }
+        for (const name of [...COACH_ENTITIES, ...DIARY_ENTITIES, ...QUICK_DIARY_ENTITIES]) { delete b.data[name]; delete b.manifest[name]; }
+        for (const [name, fields] of Object.entries(QUICK_DIARY_FIELDS)) for (const row of b.data[name] ?? []) for (const field of fields) delete row[field];
         if (version === 4) for (const [name, fields] of Object.entries(HISTORY_FIELDS)) for (const row of b.data[name]) for (const field of fields) delete row[field];
         for (const [name, data] of Object.entries(b.data)) b.manifest[name] = { count: data.length, sha256: checksum(data) };
         delete b.integrity; b.integrity = { algorithm: 'sha256', sha256: checksum(b) };
-        const restored = readBackup(b).backup; assert.equal(restored.backupSchemaVersion, 6); assert.equal(restored.data.CoachCheckIn.length, 0);
+        const restored = readBackup(b).backup; assert.equal(restored.backupSchemaVersion, BACKUP_VERSION); assert.equal(restored.data.CoachCheckIn.length, 0);
         b.data.SetLog[0].weight++; assert.throws(() => readBackup(b), /Checksum/);
     }
 });
@@ -84,10 +87,10 @@ test('11 received legacy Prisma client still writes into Coach-expanded PostgreS
     const current = await db.raw.workoutLog.findUnique({ where: { id: log.id } }); assert.equal(current.userId, 'A'); assert.equal(current.exerciseNameSnapshot, 'Press banca'); assert.equal(await db.raw.workoutLog.count(), count + 1);
     await db.raw.workoutLog.delete({ where: { id: log.id } });
 });
-test('11 backup v6 includes private Coach data and restores it transactionally to the same owner', async () => {
+test('11 portable backup includes private Coach data and restores it transactionally to the same owner', async () => {
     await service.saveCheckIn('A', date(), { sleepHours: 7.5, energy: 3 }); const m = await service.measure('A', { date: date(), zone: 'biceps', cm: 34.5, quality: 'consistent' });
-    const b = await exportBackup(db.raw, 'A'); assert.equal(b.backupSchemaVersion, 6); assert.equal(b.data.CoachCheckIn.length, 1); assert(b.data.CoachSuggestion.length);
-    await service.deleteCheckIn('A', date()); await service.deleteMeasure('A', m.id); assert((await restoreBackup(db.raw, b, 'A', { dryRun: false })).ok); assert.equal((await service.checkIns('A')).length, 1); evidence.portable = { version: 6, restored: true, originalCredentialsExcluded: !JSON.stringify(b).includes('SYNTHETIC_SECRET') };
+    const b = await exportBackup(db.raw, 'A'); assert.equal(b.backupSchemaVersion, BACKUP_VERSION); assert.equal(b.data.CoachCheckIn.length, 1); assert(b.data.CoachSuggestion.length);
+    await service.deleteCheckIn('A', date()); await service.deleteMeasure('A', m.id); assert((await restoreBackup(db.raw, b, 'A', { dryRun: false })).ok); assert.equal((await service.checkIns('A')).length, 1); evidence.portable = { version: BACKUP_VERSION, restored: true, originalCredentialsExcluded: !JSON.stringify(b).includes('SYNTHETIC_SECRET') };
 });
 test('11 complete PostgreSQL backup restores Coach, history and migration checksums', async () => {
     const directory = path.join(root, 'coach-full'), options = { prisma: db.raw, url: db.url, directory, bin: process.env.NEXLIFT_TEST_PG_BIN || (process.platform === 'win32' ? 'C:/Program Files/PostgreSQL/18/bin' : undefined), acknowledgeSensitive: true };

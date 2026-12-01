@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
     TrendingUp, Calendar, Trophy, Dumbbell, ChevronDown, ChevronRight, Activity,
-    CheckCircle, Search, FileText, Loader2, Flame, X, Clock, Target, Zap, FileDown, Scale
+    Search, FileText, Loader2, Flame, X, Clock, Target, Zap, FileDown, Scale, Utensils
 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, BarChart, Bar, CartesianGrid, Area, AreaChart } from 'recharts';
 import { api } from '../services/api';
@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext';
 
 // Goals traen otro history fetch + GoalCard: solo se cargan al abrir el tab
 const GoalSection = lazy(() => import('../components/goals/GoalSection'));
+const NutritionTrends = lazy(() => import('../features/diary/NutritionTrends'));
 
 // ==========================================
 // CONSTANTS & UTILITIES
@@ -32,17 +33,6 @@ const MUSCLE_KEYWORDS = {
     'Tríceps': ['extensión', 'extension', 'francés', 'frances', 'fondos', 'patada'],
     'Piernas': ['sentadilla', 'prensa', 'hack', 'extensiones', 'femoral', 'zancadas', 'hip thrust', 'aductores', 'gemelo', 'cuádriceps', 'cuadriceps', 'peso muerto'],
     'Core': ['plancha', 'crunch', 'abdominales', 'rueda', 'hanging']
-};
-
-const MUSCLE_COLORS = {
-    'Pecho': { bg: 'bg-blue-500/20', text: 'text-blue-400', border: 'border-blue-500/30', hex: '#3b82f6' },
-    'Espalda': { bg: 'bg-green-500/20', text: 'text-green-400', border: 'border-green-500/30', hex: '#10b981' },
-    'Hombros': { bg: 'bg-orange-500/20', text: 'text-orange-400', border: 'border-orange-500/30', hex: '#f59e0b' },
-    'Bíceps': { bg: 'bg-purple-500/20', text: 'text-purple-400', border: 'border-purple-500/30', hex: '#8b5cf6' },
-    'Tríceps': { bg: 'bg-pink-500/20', text: 'text-pink-400', border: 'border-pink-500/30', hex: '#ec4899' },
-    'Piernas': { bg: 'bg-red-500/20', text: 'text-red-400', border: 'border-red-500/30', hex: '#ef4444' },
-    'Core': { bg: 'bg-cyan-500/20', text: 'text-cyan-400', border: 'border-cyan-500/30', hex: '#06b6d4' },
-    'Otros': { bg: 'bg-gray-500/20', text: 'text-gray-400', border: 'border-gray-500/30', hex: '#6b7280' }
 };
 
 function getMuscleGroup(exerciseName, dbMuscle) {
@@ -131,18 +121,11 @@ function SkeletonCard() {
     );
 }
 
-function StatCard({ icon, value, label, color }) {
-    const IconComp = icon;
+function ProgressStat({ value, label }) {
     return (
-        <div className="bg-[var(--bg-card)]/80 backdrop-blur-md rounded-xl p-4 text-center border border-[var(--border)] hover:border-[var(--primary)]/30 transition-all">
-            <div
-                className="w-11 h-11 mx-auto rounded-full flex items-center justify-center mb-2"
-                style={{ backgroundColor: `${color}20`, boxShadow: `0 0 15px ${color}25` }}
-            >
-                {IconComp ? <IconComp size={22} style={{ color }} aria-hidden /> : null}
-            </div>
-            <p className="text-2xl font-bold">{value}</p>
-            <p className="text-[10px] uppercase tracking-wide text-[var(--text-secondary)]">{label}</p>
+        <div className="progress-stat">
+            <p className="progress-stat-value">{value}</p>
+            <p className="progress-stat-label">{label}</p>
         </div>
     );
 }
@@ -156,7 +139,7 @@ function ProgressBar({ compliance }) {
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     <div className="text-center">
-                        <p className="text-2xl font-bold text-green-400">{compliance.daysWithWorkout}</p>
+                        <p className="text-2xl font-bold">{compliance.daysWithWorkout}</p>
                         <p className="text-[10px] text-[var(--text-secondary)] uppercase">Días activos</p>
                     </div>
                     <div className="w-px h-10 bg-[var(--border)]" />
@@ -172,9 +155,9 @@ function ProgressBar({ compliance }) {
             </div>
 
             {/* Progress Bar */}
-            <div className="relative h-4 bg-[var(--bg-dark)] rounded-full overflow-hidden">
+            <div className="relative h-2 bg-[var(--bg-dark)] rounded-full overflow-hidden">
                 <div
-                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-[var(--primary)] to-green-500 rounded-full transition-all duration-1000"
+                    className="absolute inset-y-0 left-0 bg-[var(--primary)] rounded-full transition-all duration-1000"
                     style={{ width: `${percentage}%` }}
                 />
                 {/* Goal marker at 80% */}
@@ -231,9 +214,9 @@ function HeatmapCalendar({ days }) {
     const getIntensityClass = (day) => {
         if (!day?.hasWorkout) return 'bg-[var(--bg-dark)]';
         const c = day.count || 1;
-        if (c >= 4) return 'bg-green-400';
-        if (c >= 2) return 'bg-green-500/80';
-        return 'bg-green-500/50';
+        if (c >= 4) return 'bg-[var(--primary)]';
+        if (c >= 2) return 'bg-[var(--primary)]/72';
+        return 'bg-[var(--primary)]/45';
     };
 
     return (
@@ -254,7 +237,7 @@ function HeatmapCalendar({ days }) {
                         <div
                             key={dayIdx}
                             title={day ? `${day.date}${day.hasWorkout ? ' ✓' : ''}` : ''}
-                            className={`aspect-square rounded-md min-h-[36px] transition-all cursor-default ${day ? getIntensityClass(day) : 'opacity-0'
+                            className={`h-6 rounded-md transition-all cursor-default ${day ? getIntensityClass(day) : 'opacity-0'
                                 }`}
                         />
                     ))}
@@ -337,7 +320,6 @@ function ExerciseSelector({ exercises, selected, onSelect, loading }) {
 
                         <div className="overflow-y-auto p-4 space-y-2">
                             {Object.entries(filteredByMuscle).map(([muscle, muscleExercises]) => {
-                                const colors = MUSCLE_COLORS[muscle] || MUSCLE_COLORS['Otros'];
                                 return (
                                     <div key={muscle} className="bg-[var(--bg-dark)] rounded-xl overflow-hidden">
                                         <button
@@ -345,8 +327,8 @@ function ExerciseSelector({ exercises, selected, onSelect, loading }) {
                                             className="w-full p-4 flex items-center justify-between hover:bg-[var(--border)]/50 transition-colors min-h-[56px]"
                                         >
                                             <div className="flex items-center gap-3">
-                                                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${colors.bg}`}>
-                                                    <Dumbbell size={18} className={colors.text} />
+                                                <div className="w-10 h-10 rounded-full flex items-center justify-center bg-[var(--bg-card-hover)]">
+                                                    <Dumbbell size={18} className="text-[var(--primary)]" />
                                                 </div>
                                                 <div className="text-left">
                                                     <p className="font-semibold">{muscle}</p>
@@ -363,7 +345,7 @@ function ExerciseSelector({ exercises, selected, onSelect, loading }) {
                                                         key={ex.name}
                                                         onClick={() => handleSelect(ex.name)}
                                                         className={`w-full text-left px-4 py-3 rounded-lg transition-all min-h-[44px] ${selected === ex.name
-                                                            ? 'bg-[var(--primary)] text-white font-medium'
+                                                            ? 'bg-[var(--primary)] text-[var(--on-primary)] font-medium'
                                                             : 'hover:bg-[var(--border)] text-[var(--text-secondary)]'
                                                             }`}
                                                     >
@@ -394,7 +376,6 @@ function PRCard({ pr, rank, isPlateaued }) {
     const medals = { 1: '🥇', 2: '🥈', 3: '🥉' };
     const isTop3 = rank <= 3;
     const muscle = getMuscleGroup(pr.exerciseName, null);
-    const colors = MUSCLE_COLORS[muscle] || MUSCLE_COLORS['Otros'];
 
     // Mostrar 1RM estimado si existe
     const estimated1RM = pr.estimated1RM ? Math.round(pr.estimated1RM) : null;
@@ -418,7 +399,7 @@ function PRCard({ pr, rank, isPlateaued }) {
                     {/* Exercise Name + Muscle Chip */}
                     <div className="flex items-center gap-2 flex-wrap mb-1">
                         <p className="font-semibold text-sm truncate">{pr.exerciseName}</p>
-                        <span className={`text-[9px] px-1.5 py-0.5 rounded border ${colors.bg} ${colors.text} ${colors.border}`}>
+                        <span className="text-[9px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--text-secondary)]">
                             {muscle}
                         </span>
                         {plateau.isPlateaued && (
@@ -716,7 +697,7 @@ export default function Progress() {
                 <button
                     type="button"
                     onClick={() => window.location.reload()}
-                    className="mt-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-white font-semibold text-sm active:scale-95"
+                    className="mt-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-semibold text-sm active:scale-95"
                 >
                     Reintentar
                 </button>
@@ -725,133 +706,58 @@ export default function Progress() {
     }
 
     return (
-        <div className="space-y-4 animate-fade-in max-w-2xl mx-auto pb-6">
-            {/* Header: título arriba, acciones en fila propia (no se aplastan en móvil) */}
-            <div className="space-y-3">
+        <div className="progress-screen space-y-4 animate-fade-in max-w-2xl mx-auto pb-6">
+            <div className="screen-heading">
                 <div>
-                    <h1 className="text-2xl font-bold leading-tight">Progreso</h1>
+                    <h1 className="screen-title">Progreso</h1>
                     {<Link to="/coach" className="inline-flex items-center min-h-[44px] text-[var(--primary)] font-semibold">NexLift Coach →</Link>}
-                    <p className="text-[var(--text-secondary)] text-sm mt-0.5">Tu evolución fitness</p>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                    <Link
-                        to="/body"
-                        className="min-h-[44px] flex items-center justify-center gap-1.5 bg-[var(--bg-card)] border border-[var(--border)] px-2 py-2.5 rounded-xl text-xs font-semibold text-[var(--text-primary)] active:scale-[0.98]"
-                    >
-                        <Scale size={16} className="text-[var(--accent)] shrink-0" aria-hidden />
-                        Cuerpo
-                    </Link>
-                    <Link
-                        to="/export"
-                        className="min-h-[44px] flex items-center justify-center gap-1.5 bg-[var(--primary)] px-2 py-2.5 rounded-xl text-xs font-semibold text-white shadow-md shadow-[var(--primary)]/20 active:scale-[0.98]"
-                    >
-                        <FileText size={16} className="shrink-0" aria-hidden />
-                        PDF
-                    </Link>
+                <div className="progress-links">
+                    <Link to="/body" aria-label="Seguimiento corporal"><Scale size={17} aria-hidden /> Cuerpo</Link>
+                    <Link to="/export" aria-label="Exportar reporte PDF"><FileText size={17} aria-hidden /> PDF</Link>
                 </div>
             </div>
 
-            {/* Tabs: grid 2×2 en móvil (sin scroll horizontal raro) */}
-            <div className="bg-[var(--bg-card)] p-1 rounded-2xl border border-[var(--border)]" role="tablist" aria-label="Secciones de progreso">
-                <div className="grid grid-cols-2 gap-1">
-                    {[
-                        { id: 'overview', label: 'General', icon: Activity },
-                        { id: 'goals', label: 'Objetivos', icon: Target },
-                        { id: 'strength', label: 'Fuerza', icon: Zap },
-                        { id: 'muscles', label: 'Músculos', icon: Dumbbell }
-                    ].map(tab => (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={uiState.activeTab === tab.id}
-                            onClick={() => setUIState(prev => ({ ...prev, activeTab: tab.id }))}
-                            className={`min-h-[44px] px-2 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${uiState.activeTab === tab.id
-                                ? 'bg-[var(--primary)] text-white shadow-md shadow-[var(--primary)]/20'
-                                : 'text-[var(--text-secondary)] hover:text-white'
-                                }`}
-                        >
-                            <tab.icon size={14} aria-hidden />
-                            {tab.label}
-                        </button>
-                    ))}
-                </div>
+            <div className="app-control-tabs" role="tablist" aria-label="Secciones de progreso">
+                {[
+                    { id: 'overview', label: 'General', icon: Activity },
+                    { id: 'nutrition', label: 'Nutrición', icon: Utensils },
+                    { id: 'goals', label: 'Objetivos', icon: Target },
+                    { id: 'strength', label: 'Fuerza', icon: Zap },
+                    { id: 'muscles', label: 'Músculos', icon: Dumbbell }
+                ].map(tab => (
+                    <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={uiState.activeTab === tab.id}
+                        onClick={() => setUIState(prev => ({ ...prev, activeTab: tab.id }))}
+                    >
+                        <tab.icon size={14} aria-hidden />
+                        {tab.label}
+                    </button>
+                ))}
             </div>
+
+            {uiState.activeTab === 'nutrition' && <Suspense fallback={<p role="status">Cargando tendencias…</p>}><NutritionTrends /></Suspense>}
 
             {/* Overview Tab */}
             {uiState.activeTab === 'overview' && (
                 <div className="space-y-5 animate-fade-in">
+                    <section className="progress-volume">
+                        <div>Volumen esta semana</div>
+                        <p>{(stats?.weeklyVolume || 0).toLocaleString('es-MX')} <small>kg×reps</small></p>
+                    </section>
+
                     {/* Quick Stats */}
                     <div className="grid grid-cols-3 gap-2">
-                        <StatCard icon={TrendingUp} value={stats?.totalWorkouts || 0} label="Sesiones" color="#8b5cf6" />
-                        <StatCard icon={Trophy} value={prs.length} label="PRs" color="#eab308" />
-                        <StatCard icon={CheckCircle} value={`${compliance.complianceRate}%`} label="Cumplimiento" color="#10b981" />
-                    </div>
-
-                    {/* Volumen semanal (kg×reps) — mismo dato que Dashboard */}
-                    <div className="bg-[var(--bg-card)]/80 border border-[var(--border)] rounded-xl p-4 flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-xl bg-[var(--primary)]/20 flex items-center justify-center shrink-0">
-                            <Dumbbell size={20} className="text-[var(--primary)]" aria-hidden />
-                        </div>
-                        <div>
-                            <p className="text-xs text-[var(--text-secondary)]">Volumen esta semana</p>
-                            <p className="font-bold text-lg tabular-nums">
-                                {(stats?.weeklyVolume || 0).toLocaleString('es')}
-                                <span className="text-sm font-semibold text-[var(--text-secondary)] ml-1">kg×reps</span>
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* PDF de un DÍA completo (todos los ejercicios del día, no una sola sesión) */}
-                    <div className="bg-[var(--bg-card)]/80 border border-[var(--border)] rounded-2xl p-4 space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                            <div>
-                                <h3 className="font-bold flex items-center gap-2 text-sm">
-                                    <FileDown size={16} className="text-[var(--primary)]" aria-hidden />
-                                    PDF del día
-                                </h3>
-                                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                                    Todos los ejercicios de un día de gym (no un solo ejercicio).
-                                </p>
-                            </div>
-                            <Link
-                                to="/export?period=daily"
-                                className="text-[10px] text-purple-400 hover:text-purple-300 shrink-0 pt-0.5"
-                            >
-                                Más reportes →
-                            </Link>
-                        </div>
-                        {trainingDayKeys.length === 0 ? (
-                            <p className="text-xs text-[var(--text-secondary)]">Aún no hay días con entreno para exportar.</p>
-                        ) : (
-                            <div className="flex gap-2 min-w-0">
-                                <div className="flex-1 min-w-0 overflow-hidden rounded-xl">
-                                    <input
-                                        type="date"
-                                        value={dayPdfDate}
-                                        max={mexicoCityDateStr()}
-                                        onChange={(e) => setDayPdfDate(e.target.value)}
-                                        className="block w-full min-w-0 max-w-full bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl px-3 py-2.5 text-sm text-white focus:border-[var(--primary)] outline-none"
-                                        aria-label="Día a exportar"
-                                    />
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={handleDayPdf}
-                                    disabled={dayPdfLoading}
-                                    className="shrink-0 px-3 sm:px-4 py-2.5 rounded-xl bg-[var(--primary)] text-white text-sm font-semibold flex items-center gap-2 disabled:opacity-50 active:scale-95"
-                                >
-                                    {dayPdfLoading
-                                        ? <Loader2 size={16} className="animate-spin" />
-                                        : <FileDown size={16} />}
-                                    Descargar
-                                </button>
-                            </div>
-                        )}
+                        <ProgressStat value={stats?.totalWorkouts || 0} label="Sesiones" />
+                        <ProgressStat value={prs.length} label="PRs" />
+                        <ProgressStat value={`${compliance.complianceRate}%`} label="Cumplimiento" />
                     </div>
 
                     {/* Compliance Card */}
-                    <div className="bg-[var(--bg-card)]/80 backdrop-blur-md rounded-2xl p-5 border border-[var(--border)]">
+                    <div className="bg-[var(--bg-card)] rounded-2xl p-4 border border-[var(--border)]">
                         <div className="flex items-center justify-between mb-4">
                             <h3 className="font-bold flex items-center gap-2">
                                 <Calendar size={18} className="text-[var(--primary)]" />
@@ -877,7 +783,7 @@ export default function Progress() {
                     </div>
 
                     {/* Exercise Progress Chart */}
-                    <div className="bg-[var(--bg-card)]/80 backdrop-blur-md rounded-2xl p-5 border border-[var(--border)]">
+                    <div className="bg-[var(--bg-card)] rounded-2xl p-4 border border-[var(--border)]">
                         <h3 className="font-bold mb-4 flex items-center gap-2">
                             <TrendingUp size={18} className="text-[var(--primary)]" />
                             Progreso por Ejercicio
@@ -901,8 +807,8 @@ export default function Progress() {
                                         <AreaChart data={exerciseProgress}>
                                             <defs>
                                                 <linearGradient id="colorWeight" x1="0" y1="0" x2="0" y2="1">
-                                                    <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4} />
-                                                    <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
+                                                    <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.28} />
+                                                    <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
                                                 </linearGradient>
                                             </defs>
                                             <CartesianGrid strokeDasharray="3 3" stroke="#222" vertical={false} />
@@ -912,10 +818,10 @@ export default function Progress() {
                                             <Area
                                                 type="monotone"
                                                 dataKey="maxWeight"
-                                                stroke="#8b5cf6"
+                                                stroke="var(--primary)"
                                                 strokeWidth={2.5}
                                                 fill="url(#colorWeight)"
-                                                dot={{ fill: '#8b5cf6', r: 4, strokeWidth: 2, stroke: '#1a1a1a' }}
+                                                dot={{ fill: 'var(--primary)', r: 4, strokeWidth: 2, stroke: '#1a1a1a' }}
                                                 activeDot={{ r: 6, strokeWidth: 2 }}
                                             />
                                         </AreaChart>
@@ -932,8 +838,56 @@ export default function Progress() {
                         </div>
                     </div>
 
+                    {/* PDF de un DÍA completo (todos los ejercicios del día, no una sola sesión) */}
+                    <div className="bg-[var(--bg-card)]/80 border border-[var(--border)] rounded-2xl p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                            <div>
+                                <h3 className="font-bold flex items-center gap-2 text-sm">
+                                    <FileDown size={16} className="text-[var(--primary)]" aria-hidden />
+                                    PDF del día
+                                </h3>
+                                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                                    Todos los ejercicios de un día de gym (no un solo ejercicio).
+                                </p>
+                            </div>
+                            <Link
+                                to="/export?period=daily"
+                                className="text-[10px] text-[var(--primary)] hover:text-white shrink-0 pt-0.5"
+                            >
+                                Más reportes →
+                            </Link>
+                        </div>
+                        {trainingDayKeys.length === 0 ? (
+                            <p className="text-xs text-[var(--text-secondary)]">Aún no hay días con entreno para exportar.</p>
+                        ) : (
+                            <div className="flex gap-2 min-w-0">
+                                <div className="flex-1 min-w-0 overflow-hidden rounded-xl">
+                                    <input
+                                        type="date"
+                                        value={dayPdfDate}
+                                        max={mexicoCityDateStr()}
+                                        onChange={(e) => setDayPdfDate(e.target.value)}
+                                        className="block w-full min-w-0 max-w-full bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl px-3 py-2.5 text-sm text-white focus:border-[var(--primary)] outline-none"
+                                        aria-label="Día a exportar"
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleDayPdf}
+                                    disabled={dayPdfLoading}
+                                    className="shrink-0 px-3 sm:px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] text-sm font-semibold flex items-center gap-2 disabled:opacity-50 active:scale-95"
+                                >
+                                    {dayPdfLoading
+                                        ? <Loader2 size={16} className="animate-spin" />
+                                        : <FileDown size={16} />}
+                                    Descargar
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
                     {/* Recent PRs */}
-                    <div className="bg-[var(--bg-card)]/80 backdrop-blur-md rounded-2xl p-5 border border-[var(--border)]">
+                    <div className="bg-[var(--bg-card)] rounded-2xl p-4 border border-[var(--border)]">
                         <h3 className="font-bold mb-4 flex items-center gap-2">
                             <Trophy size={18} className="text-yellow-500" />
                             Récords Personales
@@ -1058,7 +1012,7 @@ export default function Progress() {
                             </p>
                             <Link
                                 to="/body"
-                                className="inline-flex items-center gap-2 bg-[var(--primary)] px-4 py-2.5 rounded-xl text-sm font-medium text-white active:scale-95 transition-all"
+                                className="inline-flex items-center gap-2 bg-[var(--primary)] px-4 py-2.5 rounded-xl text-sm font-medium text-[var(--on-primary)] active:scale-95 transition-all"
                             >
                                 <TrendingUp size={16} />
                                 Registrar peso
@@ -1094,7 +1048,7 @@ export default function Progress() {
 
                                         <div className="relative h-2.5 bg-[var(--bg-card)] rounded-full overflow-hidden">
                                             <div
-                                                className="absolute inset-y-0 left-0 bg-gradient-to-r from-[var(--primary)] to-purple-400 rounded-full transition-all duration-1000"
+                                                className="absolute inset-y-0 left-0 bg-[var(--primary)] rounded-full transition-all duration-1000"
                                                 style={{ width: `${lift.pct}%` }}
                                             />
                                         </div>
@@ -1124,7 +1078,6 @@ export default function Progress() {
             {uiState.activeTab === 'muscles' && (
                 <div className="space-y-2 animate-fade-in">
                     {Object.entries(prsByMuscle).map(([muscle, musclePs]) => {
-                        const colors = MUSCLE_COLORS[muscle] || MUSCLE_COLORS['Otros'];
                         return (
                             <div key={muscle} className="bg-[var(--bg-card)] rounded-xl overflow-hidden border border-[var(--border)]">
                                 <button
@@ -1132,8 +1085,8 @@ export default function Progress() {
                                     className="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[var(--bg-card-hover)] transition-colors min-h-[56px]"
                                 >
                                     <div className="flex items-center gap-3">
-                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${colors.bg}`}>
-                                            <Dumbbell size={20} className={colors.text} />
+                                        <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-[var(--bg-card-hover)]">
+                                            <Dumbbell size={20} className="text-[var(--primary)]" />
                                         </div>
                                         <div className="text-left">
                                             <p className="font-bold">{muscle}</p>
@@ -1141,7 +1094,7 @@ export default function Progress() {
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <span className={`text-sm font-bold ${colors.text}`}>
+                                        <span className="text-sm font-bold">
                                             {formatKg(Math.max(...musclePs.map(p => p.weight)))} max
                                         </span>
                                         <ChevronDown size={18} className={`transition-transform ${uiState.expandedMuscle === muscle ? 'rotate-180' : ''}`} />
@@ -1171,7 +1124,7 @@ export default function Progress() {
                                                         )}
                                                     </span>
                                                     <div className="flex items-center gap-2">
-                                                        <span className="font-bold text-sm font-mono" style={{ color: colors.hex }}>
+                                                        <span className="font-bold text-sm font-mono">
                                                             {formatKg(pr.weight)} × {pr.reps}
                                                         </span>
                                                         <ChevronRight size={14} className="text-[var(--text-secondary)]" />
@@ -1203,7 +1156,7 @@ export default function Progress() {
                                 key={year}
                                 onClick={() => setFiltersState(prev => ({ ...prev, selectedYear: year }))}
                                 className={`px-5 py-2 rounded-lg text-sm font-bold transition-all ${filtersState.selectedYear === year
-                                    ? 'bg-[var(--primary)] text-white shadow-lg'
+                                    ? 'bg-[var(--primary)] text-[var(--on-primary)] shadow-lg'
                                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-dark)] hover:text-white'
                                     }`}
                             >
@@ -1233,7 +1186,7 @@ export default function Progress() {
                     </div>
 
                     {/* Weekly Chart */}
-                    <div className="bg-[var(--bg-card)]/80 backdrop-blur-md rounded-2xl p-5 border border-[var(--border)]">
+                    <div className="bg-[var(--bg-card)] rounded-2xl p-4 border border-[var(--border)]">
                         <h3 className="font-bold mb-4">Sesiones por Semana - {filtersState.selectedYear}</h3>
                         <div className="h-48">
                             {weeklyData.length > 0 ? (
@@ -1262,7 +1215,7 @@ export default function Progress() {
                     </div>
 
                     {/* Year Comparison */}
-                    <div className="bg-[var(--bg-card)]/80 backdrop-blur-md rounded-2xl p-5 border border-[var(--border)]">
+                    <div className="bg-[var(--bg-card)] rounded-2xl p-4 border border-[var(--border)]">
                         <h3 className="font-bold mb-4">Comparativa Anual</h3>
                         <div className="space-y-3">
                             {years.map(year => {
@@ -1278,7 +1231,7 @@ export default function Progress() {
                                         <span className="text-sm w-12 font-bold font-mono">{year}</span>
                                         <div className="flex-1 bg-[var(--bg-dark)] rounded-full h-4 overflow-hidden">
                                             <div
-                                                className="h-full bg-gradient-to-r from-[var(--primary)] to-purple-400 rounded-full transition-all duration-1000"
+                                                className="h-full bg-[var(--primary)] rounded-full transition-all duration-1000"
                                                 style={{ width: `${(yearDays / maxDays) * 100}%` }}
                                             />
                                         </div>

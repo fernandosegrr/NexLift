@@ -46,7 +46,7 @@ async function safeFetch(url, options = {}) {
 }
 
 // Helper: Fetch with auth
-async function authFetch(url, options = {}) {
+async function authFetch(url, { notifyCommit = true, ...options } = {}) {
     const headers = {
         ...getAuthHeaders(),
         ...(options.headers || {})
@@ -69,7 +69,7 @@ async function authFetch(url, options = {}) {
     if (!res.ok && (!options.method || options.method === 'GET') && res.status !== 404) {
         throw Object.assign(new Error(`HTTP ${res.status}: no se pudo consultar.`), { status: res.status, retryAfter: res.headers.get('Retry-After') });
     }
-    if (res.ok && options.method && !['GET', 'HEAD'].includes(options.method) && headers.Authorization === getAuthHeaders().Authorization) {
+    if (notifyCommit && res.ok && options.method && !['GET', 'HEAD'].includes(options.method) && headers.Authorization === getAuthHeaders().Authorization) {
         globalThis.window?.dispatchEvent?.(new Event('nexlift-remote-commit'));
     }
     return res;
@@ -83,6 +83,17 @@ export const operationRuntime = () => getOperationRuntime(API_URL);
 export { operationsEnabled };
 
 export const api = {
+    async diary(date, path = '', body, method = 'GET', options = {}) {
+        const res = await authFetch(`${API_URL}/diary/${encodeURIComponent(date)}${path}`, {
+            ...options, method,
+            ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+        });
+        if (!res.ok) {
+            const error = await res.json().catch(() => null);
+            throw Object.assign(new Error(error?.error || 'No se pudo actualizar el diario.'), { status: res.status });
+        }
+        return res.json();
+    },
     async coach(path = '/report', body, method = 'GET') {
         const startedAuthorization = getAuthHeaders().Authorization;
         if (globalThis.navigator?.onLine === false) throw new Error('Sin conexión: Coach necesita conexión. No se confirmó ni se encoló ningún guardado.');

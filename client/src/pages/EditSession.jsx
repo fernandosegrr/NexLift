@@ -233,7 +233,7 @@ function EditSessionPage() {
                         type="button"
                         onClick={saveChanges}
                         disabled={saving}
-                        className="px-4 py-2 bg-[var(--primary)] text-white rounded-lg font-medium flex items-center gap-2 disabled:opacity-50"
+                        className="px-4 py-2 bg-[var(--primary)] text-[var(--on-primary)] rounded-lg font-medium flex items-center gap-2 disabled:opacity-50"
                     >
                         {saving ? (
                             <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />

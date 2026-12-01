@@ -34,8 +34,8 @@ Existen `0_init`, la migración provisional SQL de 3.1 y la expansión de histor
 
 ## Preparación de release v4 — Fase 10
 
-El Dockerfile raíz es legado v3 y **NO debe usarse para lanzar v4**. La propuesta
-actual es `Dockerfile.release` (Node 24.22.1, parche de seguridad; Prisma 6.19.3),
+El Dockerfile raíz replica `Dockerfile.release` (Node 24.22.1, parche de seguridad;
+Prisma 6.19.3). La imagen de runtime usa
 arranque directo `node deploy/release-http.mjs`, sin DDL, transporte explícito y
 Express disponible. `npm start` operativo no cambia. Docker/Linux/EasyPanel y
 baseline real requieren sus gates; no existe autorización de despliegue.

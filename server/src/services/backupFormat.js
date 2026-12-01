@@ -1,18 +1,29 @@
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { checkIn, exerciseConfig, measurement, civilDate, number } from '../modules/coach/validation.js';
+import { diaryDate, diaryDay, diaryEntry, diaryPreferences } from '../modules/diary/validation.js';
+import { templateDetails, validateTemplateItems } from '../modules/diary/templates.js';
 
 export const HAS_HISTORY_FIELDS = Prisma.dmmf.datamodel.models.find(m => m.name === 'WorkoutLog').fields.some(f => f.name === 'exerciseNameSnapshot');
 export const HAS_COACH = Prisma.dmmf.datamodel.models.some(m => m.name === 'CoachCheckIn');
-export const BACKUP_VERSION = HAS_COACH ? 6 : HAS_HISTORY_FIELDS ? 5 : 4;
+export const HAS_DIARY = Prisma.dmmf.datamodel.models.some(m => m.name === 'DiaryDay');
+export const HAS_QUICK_DIARY = Prisma.dmmf.datamodel.models.some(m => m.name === 'DiaryMealTemplate');
+export const BACKUP_VERSION = HAS_QUICK_DIARY ? 8 : HAS_DIARY ? 7 : HAS_COACH ? 6 : HAS_HISTORY_FIELDS ? 5 : 4;
 export const HISTORY_FIELDS = {
     Exercise: ['userId', 'archivedAt'],
     WorkoutLog: ['userId', 'exerciseNameSnapshot', 'muscleGroupSnapshot', 'isUnilateralSnapshot', 'snapshotSource', 'contextCapturedAt', 'originRoutineId', 'originRoutineDayId'],
     PersonalRecord: ['sourceExerciseId']
 };
 export const COACH_ENTITIES = ['CoachCheckIn', 'CoachExerciseConfig', 'CoachMeasurement', 'CoachSuggestion'];
-export const ENTITY_NAMES = ['User', 'Routine', 'RoutineBlock', 'RoutineDay', 'Exercise', 'WorkoutLog', 'SetLog', 'PersonalRecord', 'BodyLog', 'Goal', 'RestLog', 'CardioSession', 'CardioSegment', 'TrainingProfile', 'SuggestionLog', ...(HAS_COACH ? COACH_ENTITIES : [])];
-export const EXCLUDED_MODELS = { PushSubscription: 'Claves y endpoints de autenticación push: volver a suscribirse.', PendingReminder: 'Temporizadores efímeros: regenerar al entrenar; no reenviar avisos antiguos.' };
+export const DIARY_ENTITIES = ['DiaryDay', 'DiaryEntry', 'DiaryPreferences'];
+export const QUICK_DIARY_ENTITIES = ['DiaryMealTemplate'];
+export const QUICK_DIARY_FIELDS = { WorkoutLog: ['durationMin'], DiaryEntry: ['source', 'barcode'], DiaryPreferences: ['energyProfile'] };
+export const ENTITY_NAMES = ['User', 'Routine', 'RoutineBlock', 'RoutineDay', 'Exercise', 'WorkoutLog', 'SetLog', 'PersonalRecord', 'BodyLog', 'Goal', 'RestLog', 'CardioSession', 'CardioSegment', 'TrainingProfile', 'SuggestionLog', ...(HAS_COACH ? COACH_ENTITIES : []), ...(HAS_DIARY ? DIARY_ENTITIES : []), ...(HAS_QUICK_DIARY ? QUICK_DIARY_ENTITIES : [])];
+export const EXCLUDED_MODELS = {
+    PushSubscription: 'Claves y endpoints de autenticación push: volver a suscribirse.',
+    PendingReminder: 'Temporizadores efímeros: regenerar al entrenar; no reenviar avisos antiguos.',
+    ...(HAS_DIARY ? { DiaryEntryReceipt: 'Acuses técnicos de registro. El respaldo incluye las entradas confirmadas vigentes.' } : {}),
+};
 export const USER_FIELDS = ['id', 'username', 'email', 'firstName', 'lastName', 'phone', 'birthDate', 'avatarUrl', 'createdAt', 'updatedAt', 'creatineReminderEnabled', 'creatineReminderTime'];
 export const PROFILE_FIELDS = ['firstName', 'lastName', 'phone', 'birthDate', 'avatarUrl', 'creatineReminderEnabled', 'creatineReminderTime'];
 export const MODELS = Object.fromEntries(Prisma.dmmf.datamodel.models.map(m => [m.name, m]));
@@ -45,13 +56,15 @@ export function sealBackup(data, { generatedAt = new Date().toISOString(), ident
 
 export function validateBackup(input) {
     const b = jsonCopy(input);
-    if (![4, 5, BACKUP_VERSION].includes(b?.backupSchemaVersion) || b?.backupSchemaVersion === 5 && !HAS_HISTORY_FIELDS) fail('Versión de respaldo no soportada.');
+    if (![4, 5, 6, 7, 8].includes(b?.backupSchemaVersion) || b.backupSchemaVersion > BACKUP_VERSION) fail('Versión de respaldo no soportada.');
     if (!b.integrity || b.integrity.algorithm !== 'sha256') fail('Falta el checksum del respaldo.');
     const { integrity, ...content } = b;
     if (checksum(content) !== integrity.sha256) fail('Checksum global incorrecto: archivo modificado o incompleto.');
     if (typeof b.generatedAt !== 'string' || !Number.isFinite(Date.parse(b.generatedAt)) || new Date(b.generatedAt).toISOString() !== b.generatedAt) fail('Fecha de generación inválida.');
     if (typeof b.source?.identifier !== 'string' || !b.source.identifier || b.source.application !== 'NexLift' || b.source.timezone !== 'America/Mexico_City') fail('Origen/zona horaria inválidos.');
-    const names = b.backupSchemaVersion < 6 ? ENTITY_NAMES.filter(n => !COACH_ENTITIES.includes(n)) : ENTITY_NAMES;
+    const names = ENTITY_NAMES.filter(name => (b.backupSchemaVersion >= 6 || !COACH_ENTITIES.includes(name)) &&
+        (b.backupSchemaVersion >= 7 || !DIARY_ENTITIES.includes(name)) &&
+        (b.backupSchemaVersion >= 8 || !QUICK_DIARY_ENTITIES.includes(name)));
     if (!b.data || Object.keys(b.data).sort().join() !== [...names].sort().join()) fail('Manifiesto de entidades incompleto o desconocido.');
     if (Object.keys(b.manifest || {}).sort().join() !== [...names].sort().join()) fail('Manifiesto incompleto.');
     const ids = {};
@@ -59,7 +72,8 @@ export function validateBackup(input) {
         const rows = b.data[name];
         if (!Array.isArray(rows) || b.manifest[name]?.count !== rows.length || b.manifest[name]?.sha256 !== checksum(rows)) fail(`Conteo/checksum incorrecto: ${name}.`);
         ids[name] = new Set();
-        const fields = fieldsFor(name).filter(f => b.backupSchemaVersion !== 4 || !HISTORY_FIELDS[name]?.includes(f.name));
+        const fields = fieldsFor(name).filter(f => (b.backupSchemaVersion !== 4 || !HISTORY_FIELDS[name]?.includes(f.name)) &&
+            (b.backupSchemaVersion >= 8 || !QUICK_DIARY_FIELDS[name]?.includes(f.name)));
         for (const row of rows) {
             if (!row || typeof row !== 'object' || Array.isArray(row)) fail(`Registro inválido: ${name}.`);
             if (Object.keys(row).sort().join() !== fields.map(f => f.name).sort().join()) fail(`Campos incompletos/desconocidos: ${name} ${row.id || ''}.`);
@@ -110,7 +124,7 @@ export function validateBackup(input) {
         }
         for (const row of b.data.PersonalRecord) if (row.sourceExerciseId != null && exercises.get(row.sourceExerciseId)?.userId !== owner) fail('PR de otra cuenta.');
     }
-    if (b.backupSchemaVersion === 6) {
+    if (b.backupSchemaVersion >= 6) {
         const owner = b.source.userId, sets = new Map(b.data.SetLog.map(s => [s.id, s]));
         const logs = new Map(b.data.WorkoutLog.map(s => [s.id, s]));
         for (const name of COACH_ENTITIES) for (const row of b.data[name]) {
@@ -129,6 +143,37 @@ export function validateBackup(input) {
                 }
             } catch { fail('Datos Coach inválidos en el respaldo.'); }
         }
+    }
+    if (b.backupSchemaVersion >= 7) {
+        const dates = new Set();
+        if (b.data.DiaryPreferences.length > 1) fail('Preferencias de Diario duplicadas.');
+        try {
+            for (const { id, userId, date, ...data } of b.data.DiaryDay) {
+                diaryDate(date);
+                if (dates.has(date)) fail('Día duplicado.');
+                dates.add(date);
+                diaryDay(data);
+            }
+            const countByDay = new Map();
+            for (const { id, dayId, createdAt, ...data } of b.data.DiaryEntry) {
+                const count = (countByDay.get(dayId) ?? 0) + 1;
+                if (count > 200 || !/^(?:d_|nx4_)[a-f0-9]{64}$/.test(id)) fail('Entrada inválida.');
+                countByDay.set(dayId, count);
+                diaryEntry(data);
+            }
+            for (const { id, userId, ...data } of b.data.DiaryPreferences) diaryPreferences(data);
+        } catch { fail('Datos de Diario inválidos en el respaldo.'); }
+    }
+    if (b.backupSchemaVersion >= 8) {
+        if (b.data.DiaryMealTemplate.length > 100 || b.data.WorkoutLog.some(({ durationMin }) =>
+            durationMin != null && (durationMin < .1 || durationMin > 1440))) fail('Datos inválidos de registro rápido o duración.');
+        try {
+            for (const row of b.data.DiaryMealTemplate) {
+                if (!/^(?:dt_|nx4_)[a-f0-9]{64}$/.test(row.id)) fail('ID de receta o comida inválido.');
+                templateDetails(row);
+                validateTemplateItems(row.items, row.servings);
+            }
+        } catch { fail('Recetas o comidas guardadas inválidas en el respaldo.'); }
     }
     return b;
 }

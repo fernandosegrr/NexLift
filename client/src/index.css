@@ -2,19 +2,22 @@
 
 /* Custom CSS Variables for NexLift theme (OLED) */
 :root {
-  --primary: #8b5cf6;
-  --primary-dark: #7c3aed;
-  --accent: #06b6d4;
+  --primary: #bcadd7;
+  --on-primary: #181321;
+  --selected-surface: #30273d;
+  --selected-border: #5b4b72;
+  --selected-text: #ded1f1;
   --success: #10b981;
   --warning: #f59e0b;
   --danger: #ef4444;
-  --bg-dark: #0a0a0a;
-  --bg-main: #0a0a0a;
-  --bg-card: #141414;
-  --bg-card-hover: #1f1f1f;
+  --bg-dark: #000;
+  --bg-main: #000;
+  --bg-card: #161616;
+  --bg-card-hover: #232323;
   --text-primary: #ffffff;
-  --text-secondary: #a1a1aa;
-  --border: #27272a;
+  --text-secondary: #b7b7b7;
+  --text-tertiary: #a0a0a0;
+  --border: #303030;
 }
 
 /* Touch targets ≥44px (a11y / dedos en el gym) */
@@ -45,12 +48,14 @@ body {
   background-color: var(--bg-dark);
   color: var(--text-primary);
   min-height: 100vh;
+  min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -82,30 +87,24 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-/* Gradient text */
 .gradient-text {
-  background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text-primary);
 }
 
-/* Gradient button */
 .btn-primary {
-  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
-  color: white;
+  background: var(--primary);
+  color: var(--on-primary);
   border: none;
   padding: 0.75rem 1.5rem;
   border-radius: 0.75rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 14px 0 rgba(139, 92, 246, 0.39);
 }
 
 .btn-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px 0 rgba(139, 92, 246, 0.5);
+  background: #eee;
 }
 
 .btn-primary:active {
@@ -123,7 +122,6 @@ body {
 
 .card:hover {
   border-color: var(--primary);
-  box-shadow: 0 0 20px rgba(139, 92, 246, 0.1);
 }
 
 /* Input styling */
@@ -141,7 +139,7 @@ body {
 .input:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.2);
+  box-shadow: 0 0 0 3px #ffffff26;
 }
 
 .input::placeholder {
@@ -171,11 +169,11 @@ body {
 
   0%,
   100% {
-    box-shadow: 0 0 5px rgba(139, 92, 246, 0.5);
+    box-shadow: 0 0 5px #ffffff40;
   }
 
   50% {
-    box-shadow: 0 0 20px rgba(139, 92, 246, 0.8);
+    box-shadow: 0 0 20px #ffffff60;
   }
 }
 
@@ -317,7 +315,7 @@ body {
 }
 
 .badge-primary {
-  background: rgba(139, 92, 246, 0.2);
+  background: #ffffff24;
   color: var(--primary);
 }
 
@@ -333,7 +331,7 @@ body {
 
 /* Stat card */
 .stat-card {
-  background: linear-gradient(135deg, var(--bg-card) 0%, rgba(139, 92, 246, 0.1) 100%);
+  background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 1rem;
   padding: 1.25rem;
@@ -342,10 +340,7 @@ body {
 .stat-value {
   font-size: 2rem;
   font-weight: 700;
-  background: linear-gradient(135deg, var(--text-primary) 0%, var(--primary) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  color: var(--text-primary);
 }
 
 /* Hide number input spinners */
@@ -408,7 +403,7 @@ select {
 select:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.2);
+  box-shadow: 0 0 0 3px #ffffff26;
 }
 
 select option {
@@ -474,7 +469,7 @@ select option {
 .rir-badge.selected {
   background: var(--primary);
   border-color: var(--primary);
-  color: white;
+  color: var(--on-primary);
 }
 
 .rir-badge:hover {
@@ -496,7 +491,7 @@ select option {
 
 .year-tab.active {
   background: var(--primary);
-  color: white;
+  color: var(--on-primary);
 }
 
 .year-tab:hover:not(.active) {
@@ -505,7 +500,7 @@ select option {
 
 /* Muscle group card */
 .muscle-card {
-  background: linear-gradient(135deg, var(--bg-card) 0%, rgba(139, 92, 246, 0.05) 100%);
+  background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 0.75rem;
   padding: 1rem;

@@ -24,7 +24,13 @@ const root = await mkdtemp(path.join(verificationHome, 'nexlift-phase10-verifica
 const migration = '202610180001_phase31_operations', syncTests = ['operationSync.test.js', 'operationApi.test.js'];
 const historyMigration = '202610220001_phase6_history';
 const coachMigration = '202610230001_coach';
-const coachSchema = await readFile(path.join(source, 'server/prisma/schema.prisma'));
+const diaryMigration = '202611300001_diary';
+const diaryQuickMigration = '202611300002_diary_activity_quick';
+const diarySchema = await readFile(path.join(source, 'server/prisma/schema.prisma'), 'utf8');
+const coachSchema = diarySchema
+    .replace(/^  diary(?:Days|Preferences|Receipts|MealTemplates)[^\r\n]*\r?\n/gm, '')
+    .replace(/\r?\nmodel Diary(?:Day|Entry|Preferences|EntryReceipt|MealTemplate) \{[\s\S]*?\r?\n\}\r?\n/g, '')
+    .replace(/^  durationMin Float\?\r?\n/m, '');
 // Test the immutable v4 schema first, then the additive Coach expansion with its real client.
 const currentSchema = await readFile(path.join(source, 'scripts/fixtures/coach/v4-schema.prisma'));
 const legacySchema = await readFile(path.join(source, 'scripts/fixtures/phase6/legacy-schema.prisma'));
@@ -36,7 +42,7 @@ const runtimeRelativeToTemp = path.relative(tmpdir(), process.execPath);
 assert(runtimeRelativeToTemp.startsWith('..') || path.isAbsolute(runtimeRelativeToTemp), 'Use a stable Node/npm runtime outside Temp');
 assert(existsSync(npm), 'The matching stable npm CLI must exist before the matrix');
 const results = [], artifacts = {};
-const filter = file => !['node_modules', 'dist', 'build', '.git', migration, historyMigration, coachMigration, ...syncTests].includes(path.basename(file)) &&
+const filter = file => !['node_modules', 'dist', 'build', '.git', migration, historyMigration, coachMigration, diaryMigration, diaryQuickMigration, ...syncTests].includes(path.basename(file)) &&
     !path.basename(file).startsWith('.env') && !/\.private(?:\.|$)|\.(dump|bak|zip|gz|pem|key|pgpass)$|credentials|secrets/i.test(path.basename(file));
 async function run(name, args, cwd = '.', { repeat = false } = {}) {
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -257,6 +263,16 @@ try {
     await run('availability-sw', ['--test', 'server/test/availability-sw.test.js']);
     await run('availability-browser', ['--test', 'scripts/test/availability-browser.test.mjs']);
     assert.equal(unique(), 1464 + upstreamAdditionalTests + coachNewTests + 13);
+    await writeFile(path.join(root, 'server/prisma/schema.prisma'), diarySchema);
+    await cp(path.join(source, 'server/prisma/migrations', diaryMigration), path.join(root, 'server/prisma/migrations', diaryMigration), { recursive: true });
+    await cp(path.join(source, 'server/prisma/migrations', diaryQuickMigration), path.join(root, 'server/prisma/migrations', diaryQuickMigration), { recursive: true });
+    await run('diary-prisma-generate', [npm, 'run', 'db:generate']);
+    await run('diary-postgres-edge-mobile', ['server/test/diary-browser.mjs', 'after']);
+    await run('diary-photo-unit', [npm, 'run', 'test:diary-photo', '--workspace', 'nexlift-server']);
+    await run('diary-photo-postgres-edge-mobile', ['server/test/diary-browser.mjs', 'phase2']);
+    await run('diary-quick-unit', [npm, 'run', 'test:diary-quick', '--workspace', 'nexlift-server']);
+    await run('diary-quick-postgres-edge', ['server/test/diary-browser.mjs', 'phase3']);
+    const diaryNewTests = results.filter(r => r.name.startsWith('diary-photo-') || r.name.startsWith('diary-quick-')).reduce((n, r) => n + r.tests, 0);
     assert.deepEqual(await readFile(path.join(root, 'package-lock.json')), lockedBytes, 'Coach installation changed the root lock');
     for (const [file, hash] of Object.entries(artifacts)) assert.equal(createHash('sha256').update(await readFile(path.join(source, file))).digest('hex'), hash, `Source changed during verification: ${file}`);
     const destination = path.join(source, 'server/audit/release'); await mkdir(destination, { recursive: true });
@@ -274,7 +290,7 @@ try {
     for (const file of ['integration-evidence.json', 'api-inventory.json', 'API-MATRIX.md', 'browser-cancellation-evidence.json']) await cp(path.join(root, 'server/audit/security', file), path.join(destination, 'phase9-' + file));
     await writeFile(path.join(destination, 'matrix-evidence.json'), JSON.stringify({ createdAt: new Date().toISOString(), node: process.versions.node,
         npm: JSON.parse(await readFile(path.join(path.dirname(npm), '../package.json'))).version, baseline: 'PROVISIONAL', productionTouched: false,
-        persistentDatabaseAccessed: false, dockerExecuted: false, isolatedDirectory: root, historicalTests: 1464 + upstreamAdditionalTests, upstreamAdditionalTests, newTests: coachNewTests + 13, uniqueTests: unique(),
+        persistentDatabaseAccessed: false, dockerExecuted: false, isolatedDirectory: root, historicalTests: 1464 + upstreamAdditionalTests, upstreamAdditionalTests, newTests: coachNewTests + 13 + diaryNewTests, uniqueTests: unique(),
         repeatedTests: results.filter(r => r.repeat).reduce((n, r) => n + r.tests, 0), installStrategy: 'nested', results, artifacts }, null, 2) + '\n');
     console.log(`Approved: ${unique()} unique tests. Evidence: server/audit/release/matrix-evidence.json`);
 } finally {

@@ -5,7 +5,7 @@
 //  - API: solo red; nunca usar datos cacheados como evidencia de persistencia
 //  - Estáticos varios (iconos, manifest, logo): cache-first
 // Bump en cada release de UI crítica para no servir shell viejo (header logo, etc.)
-const VERSION = 'v4.0-availability-1';
+const VERSION = 'v4.0-diary-activity-phase3';
 const STATIC_CACHE = `nexlift-static-${VERSION}`;
 const SHELL_URL = '/index.html';
 function isApiPath(pathname) {

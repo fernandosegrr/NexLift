@@ -126,7 +126,7 @@ export default function Login() {
                     <button
                         type="submit"
                         disabled={loading || !username.trim() || !password}
-                        className="w-full mt-6 min-h-[48px] py-3 bg-[var(--primary)] text-white font-semibold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-lg shadow-[var(--primary)]/25"
+                        className="w-full mt-6 min-h-[48px] py-3 bg-[var(--primary)] text-[var(--on-primary)] font-semibold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-lg shadow-[var(--primary)]/25"
                     >
                         {loading ? (
                             <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />

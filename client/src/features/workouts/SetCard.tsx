@@ -66,7 +66,7 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
     const showSuggestion = !isLocked && !set.completed && !!setSuggestion;
 
     return (
-        <div className={`group relative rounded-2xl p-3 transition-all duration-300 ${set.completed
+        <div className={`workout-set group relative rounded-2xl p-3 transition-all duration-300 ${set.completed
             ? 'bg-[var(--success)]/10 ring-1 ring-[var(--success)]/50'
             : 'bg-[var(--bg-card)] border border-[var(--border)]'
             }`}>
@@ -209,7 +209,7 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
                                     aria-label={`RIR ${rir}`}
                                     aria-pressed={set.rir === rir}
                                     className={`flex-1 min-h-[40px] min-w-[44px] rounded-lg flex items-center justify-center text-xs font-bold transition-all ${set.rir === rir
-                                        ? 'bg-[var(--primary)] text-white shadow-sm'
+                                        ? 'bg-[var(--primary)] text-[var(--on-primary)] shadow-sm'
                                         : 'text-[var(--text-secondary)] hover:bg-[var(--bg-card)]'
                                         }`}
                                 >
@@ -237,7 +237,7 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
                 </div>
             </div>
 
-            {/* Izq = sesión pasada · Der = sugerencia de ESTA serie (naranja) o delta si ya escribiste */}
+            {/* Izq = sesión pasada · Der = sugerencia de ESTA serie o delta si ya escribiste */}
             {(lastSet || showSuggestion || vsLast) && (
                 <div className="mt-2 flex items-center justify-between gap-2 text-[10px] px-1">
                     {lastSet ? (
@@ -253,7 +253,7 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
                             type="button"
                             onClick={() => setSuggestion && onApplySetSuggestion?.(index, setSuggestion)}
                             title={setSuggestion?.rationale || 'Aplicar sugerencia de esta serie'}
-                            className="font-bold tabular-nums text-orange-400 active:scale-95 flex items-center gap-1 min-h-[44px]"
+                            className="font-bold tabular-nums text-[var(--primary)] active:scale-95 flex items-center gap-1 min-h-[44px]"
                         >
                             <Sparkles size={10} className="shrink-0" aria-hidden />
                             Sugerido {setSuggestion?.weight}×{setSuggestion?.reps}

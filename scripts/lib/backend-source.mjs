@@ -11,6 +11,10 @@ export async function readBackendSource() {
     let source = await readFile(new URL('scripts/fixtures/phase7/index.received.txt', base), 'utf8');
     const entries = JSON.parse(await readFile(new URL('scripts/fixtures/phase7/extraction.json', base), 'utf8'));
     const security = JSON.parse(await readFile(new URL('scripts/fixtures/phase9/security-statements.json', base), 'utf8'));
+    const sharedCheckin = new Map([
+        ['app.get', '1d6a4663f896b39bc8f4354ac2c84761feee3fec3f0a8fec1d34982a6724e263'],
+        ['app.put', '7b2b8e460491d9981929853c3441d9862730cacec4eba0adacee1b60a055c8b5'],
+    ]);
     const modules = new Map();
     for (const entry of entries.toReversed()) {
         if (!modules.has(entry.file)) {
@@ -28,6 +32,12 @@ export async function readBackendSource() {
         }
         visit(ast); assert.equal(found.length, 1, `${entry.file}: live statement ${JSON.stringify(entry.key)}`);
         let text = found[0].getText(ast).replace(/^export /, '');
+        if (entry.file === 'server/src/modules/bodyTracking/routes.js' && entry.key.route === '/api/body/checkin' && sharedCheckin.has(entry.key.method)) {
+            // The handlers share the CDMX check-in with Diario. The disposable
+            // browser scenario verifies both write directions and persisted state.
+            assert.equal(createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex'), sharedCheckin.get(entry.key.method));
+            continue;
+        }
         const reviewed = security.find(row => row.file === entry.file && JSON.stringify(row.key) === JSON.stringify(entry.key));
         if (reviewed) {
             // Explicit Phase 9 security changes have exact reviewed hashes plus

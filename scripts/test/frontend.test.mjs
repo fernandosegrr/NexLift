@@ -37,9 +37,9 @@ test('8 Edge actual App: remote cache, invalidation, account switch, ignored lat
             await waitForState(() => evaluate("document.body.textContent.includes('Confirmado A')"), 'actual account A Dashboard');
             assert.equal(await evaluate("window.frontend.reads.filter(x=>x.domain==='home').length"), 1);
             await evaluate("[...document.querySelectorAll('a[href=\"/routines\"]')].at(-1).click()");
-            await waitForState(() => evaluate("document.body.textContent.includes('Mis Rutinas') && document.body.textContent.includes('Confirmado A')"), 'actual Routines');
+            await waitForState(() => evaluate("document.querySelector('h1')?.textContent.trim()==='Entrenamiento' && document.body.textContent.includes('Confirmado A')"), 'actual Routines');
             await evaluate("[...document.querySelectorAll('a[href=\"/\"]')].at(-1).click()");
-            await waitForState(() => evaluate("document.body.textContent.includes('Confirmado A') && !document.body.textContent.includes('Mis Rutinas')"), 'cached Dashboard remount');
+            await waitForState(() => evaluate("document.body.textContent.includes('Confirmado A') && document.querySelector('h1')?.textContent.trim()==='Inicio'"), 'cached Dashboard remount');
             assert.equal(await evaluate("window.frontend.reads.filter(x=>x.domain==='home').length"), 1);
             assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
             await evaluate("localStorage.setItem('workout-unrelated-draft','preserved'); window.frontend.delay=true; void window.frontend.refresh()");

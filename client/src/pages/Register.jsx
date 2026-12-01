@@ -328,7 +328,7 @@ export default function Register() {
                     <button
                         type="submit"
                         disabled={loading || passwordsMismatch || formData.password.length < 8}
-                        className="w-full mt-4 py-3 bg-gradient-to-r from-[var(--primary)] to-[var(--primary-dark)] text-white font-semibold rounded-xl hover:from-[var(--primary-dark)] hover:to-[var(--primary-dark)] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                        className="w-full mt-4 py-3 bg-[var(--primary)] text-[var(--on-primary)] font-semibold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                     >
                         {loading ? (
                             <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
