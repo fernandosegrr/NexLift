@@ -49,6 +49,8 @@ export function presentCatalogFood(row) {
     };
 }
 
+const US_BRAND_OR_INSTITUTIONAL_RE = /^(?:mcdonald|wendy|burger king|kfc|taco bell|denny|applebee|t\.g\.i\.|school lunch|babyfood|infant formula|hot pockets|digiorno|pepperidge farm|rudi's|udi's|van's|martha white|george weston|interstate brands|on the border|sage valley|campbell|kellogg|general mills|quaker|kraft|nestle|nabisco|pillsbury|hormel|oscar mayer|archway|keebler|post,|gerber)/i;
+
 function scoreCandidate(row, foldedQuery, tokens) {
     let score = row.popularityRank ?? 0;
     const nameFold = foldText(row.nameEs);
@@ -76,6 +78,13 @@ function scoreCandidate(row, foldedQuery, tokens) {
     if (row.completeness === 'complete') score += 140;
     if (row.source === 'usda-foundation') score += 40;
     if (row.source === 'cnf-2015') score -= 30;
+    // Baja prioridad a marcas/fórmulas institucionales de EE. UU. salvo cuando el usuario busca esa marca
+    if (!row.isMexicanCurated && US_BRAND_OR_INSTITUTIONAL_RE.test(row.nameOriginal)) {
+        const brandPrefix = foldText(row.nameOriginal.split(',')[0]);
+        if (!foldedQuery || !brandPrefix || !foldedQuery.includes(brandPrefix.split(' ')[0])) {
+            score -= 180;
+        }
+    }
     return score;
 }
 

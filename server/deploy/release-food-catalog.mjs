@@ -99,7 +99,21 @@ export async function ensureFoodCatalogSeeded(prisma) {
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     const expectedCount = Number(manifest.totalItems) || 0;
     const existing = await prisma.foodCatalogItem.count();
-    if (expectedCount > 0 && existing >= expectedCount) {
+    let upToDate = expectedCount > 0 && existing >= expectedCount;
+    const sentinels = Array.isArray(manifest.sentinels) ? manifest.sentinels : [];
+    if (upToDate && sentinels.length > 0) {
+        const rows = await prisma.foodCatalogItem.findMany({
+            where: { id: { in: sentinels.map(s => s.id) } },
+            select: { id: true, nameEs: true, portions: true },
+        });
+        const byId = new Map(rows.map(row => [row.id, row]));
+        upToDate = sentinels.every(s => {
+            const row = byId.get(s.id);
+            const firstLabel = Array.isArray(row?.portions) ? (row.portions[0]?.label ?? null) : null;
+            return row && row.nameEs === s.nameEs && firstLabel === (s.firstPortionLabel ?? null);
+        });
+    }
+    if (upToDate) {
         return { seeded: false, count: existing };
     }
     const started = performance.now();

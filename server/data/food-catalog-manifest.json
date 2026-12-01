@@ -1,9 +1,9 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "snapshotFile": "server/data/food-catalog-snapshot.json.gz",
-  "snapshotSha256": "8796a5dfb4cef956968789290a513acefc534c9af55e44512105067c0da339c2",
-  "snapshotBytes": 866021,
-  "uncompressedBytes": 9545567,
+  "snapshotSha256": "74b33dacfb99841b8209eb5c040353f44818ae259ac509e28ef486e1520e97a9",
+  "snapshotBytes": 937271,
+  "uncompressedBytes": 9799207,
   "generatedFrom": {
     "usdaFoundation": {
       "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_json_2026-10-29.zip",
@@ -67,7 +67,24 @@
     }
   ],
   "totalItems": 8232,
-  "curatedMxCount": 133,
+  "curatedMxCount": 194,
   "incompleteCount": 35,
-  "liquidBasisMlCount": 557
+  "liquidBasisMlCount": 557,
+  "sentinels": [
+    {
+      "id": "usda-sr-legacy:170707",
+      "nameEs": "Sandwich de jamón en pan blanco con lechuga y jitomate",
+      "firstPortionLabel": "1 sandwich 15 cm (184 g)"
+    },
+    {
+      "id": "usda-sr-legacy:170457",
+      "nameEs": "Jitomate rojo maduro, crudo",
+      "firstPortionLabel": "1 pieza mediana (123 g)"
+    },
+    {
+      "id": "usda-sr-legacy:172713",
+      "nameEs": "Brownie de chocolate",
+      "firstPortionLabel": "1 paquete (61 g)"
+    }
+  ]
 }
