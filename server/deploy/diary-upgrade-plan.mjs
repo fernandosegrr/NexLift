@@ -1,5 +1,6 @@
 // Generates the one-time persistent expansion, separate from the disposable Prisma job.
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { migrationFiles } from '../src/services/migrationHistory.js';
@@ -10,17 +11,29 @@ const reviewed = [
     ['202611300002_diary_activity_quick', 'f919796a10bbd05cbc22b20221ed8d5f39752880a0ee96a00f39eb875654bedb'],
 ];
 const literal = value => `'${value.replaceAll("'", "''")}'`;
-const read = relative => readFile(new URL(relative, import.meta.url), 'utf8');
+const read = async relative => (await readFile(new URL(relative, import.meta.url), 'utf8')).replaceAll('\r\n', '\n');
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+
+// Match jsonb::text for catalog values. PostgreSQL orders object keys by
+// UTF-8 byte length first. Section hashes sort the row hashes independently.
+function postgresJson(value) {
+    if (Array.isArray(value)) return `[${value.map(postgresJson).join(', ')}]`;
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    const keys = Object.keys(value).sort((a, b) => Buffer.byteLength(a) - Buffer.byteLength(b) || Buffer.compare(Buffer.from(a), Buffer.from(b)));
+    return `{${keys.map(key => `${JSON.stringify(key)}: ${postgresJson(value[key])}`).join(', ')}}`;
+}
 
 function assertCatalog(query, expected, message) {
-    return `DO $nexlift$ DECLARE actual jsonb; expected jsonb := ${literal(JSON.stringify(expected))}; BEGIN
+    const hashes = Object.fromEntries(Object.entries(expected).map(([name, items]) =>
+        [name, sha256(items.map(item => sha256(postgresJson(item))).sort().join(''))]));
+    return `DO $nexlift$ DECLARE actual jsonb; expected jsonb := ${literal(JSON.stringify(hashes))}; BEGIN
         SELECT x.jsonb_build_object INTO STRICT actual FROM (${query}) x;
         IF EXISTS (SELECT 1 FROM jsonb_each(actual) AS section(name, items) WHERE
-            (SELECT coalesce(jsonb_agg(item ORDER BY item), '[]') FROM jsonb_array_elements(section.items) AS item
-             WHERE item->>'table' IS DISTINCT FROM '_prisma_migrations'
-               AND (section.name <> 'tables' OR item->>'name' IS DISTINCT FROM '_prisma_migrations'))
-            IS DISTINCT FROM
-            (SELECT coalesce(jsonb_agg(item ORDER BY item), '[]') FROM jsonb_array_elements(expected->section.name) AS item)
+            (SELECT encode(sha256(convert_to(coalesce(string_agg(hash, '' ORDER BY hash COLLATE "C"), ''), 'UTF8')), 'hex')
+             FROM (SELECT encode(sha256(convert_to(item::text, 'UTF8')), 'hex') AS hash FROM jsonb_array_elements(section.items) AS item
+                   WHERE item->>'table' IS DISTINCT FROM '_prisma_migrations'
+                     AND (section.name <> 'tables' OR item->>'name' IS DISTINCT FROM '_prisma_migrations')) AS rows)
+            IS DISTINCT FROM expected->>section.name
         ) THEN RAISE EXCEPTION '${message}'; END IF;
     END $nexlift$;`;
 }

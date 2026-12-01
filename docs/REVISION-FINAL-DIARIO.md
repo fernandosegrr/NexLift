@@ -39,6 +39,30 @@ Esta revisión inspeccionó el repositorio local y ejecutó el job, Prisma y Exp
    node server/deploy/release-recovery.mjs system-restore <directorio-absoluto-privado> --acknowledge-sensitive
    ```
 
+### Expansión persistente de Diario en EasyPanel
+
+El procedimiento específico parte del catálogo exacto de Coach y las cuatro migraciones anteriores. Los dos SQL originales y el job desechable conservan sus guardas. El plan persistente usa el DDL de las dos revisiones comprobadas por SHA-256, bloquea escrituras concurrentes en las tablas de NexLift durante la transacción y verifica catálogo, historial y huellas de las filas antes de confirmar. El segundo pase comprueba el estado completo y deja el historial intacto.
+
+1. Genera el plan desde el código revisado con su cliente Prisma de Fase 3. Transfiere el plan, ambos scripts y solo la clave pública RSA al administrador del contenedor PostgreSQL. Conserva de forma separada y privada la clave de recuperación.
+
+   ```sh
+   node server/deploy/diary-upgrade-plan.mjs > diary-plan.sql
+   ```
+
+2. En el contenedor PostgreSQL 17, ejecuta el respaldo con la identidad conciliada del origen. El script usa un snapshot de solo lectura y restaura el dump descifrado en otro clúster sin escucha TCP. Compara esquema y filas de todas las tablas. Ensaya allí el plan dos veces y guarda la prueba vinculada a su SHA-256.
+
+   ```sh
+   bash diary-backup-verify.sh "$CLUSTER_ID" recovery-key.public.pem diary-plan.sql
+   ```
+
+3. Prepara la imagen nueva y la ventana de cambio. La imagen anterior reconoce un historial de cuatro migraciones y su readiness deja de aprobar al expandir el esquema. Durante el cambio, valida el archivo cifrado y su prueba de restauración con el runner persistente. Después confirma el arranque, `/api/ready` desde el proxy y la versión servida.
+
+   ```sh
+   bash diary-apply-verified.sh "$CLUSTER_ID" "$ARCHIVE_NAME" diary-plan.sql
+   ```
+
+El archivo queda bajo `PGDATA/nexlift-recovery-diary.*` con permisos privados. Contiene `source.dump.enc`, `key.enc` y sus checksums. Si es necesario recuperar, conserva los archivos, descifra `key.enc` con RSA-OAEP SHA-256 en un entorno privado y usa la frase obtenida con `openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000`. Comprueba `archive.sha256` antes de `pg_restore --exit-on-error --single-transaction` en un clúster nuevo. Para repetir la comprobación en una instancia aislada puedes usar `--no-owner --no-privileges`. Para usar esa instancia como destino real, concilia roles, propiedad y permisos antes de conectar el servicio. Conserva cualquier escritura posterior al respaldo para conciliarla antes del cambio de destino.
+
 ## Comprobado con datos sintéticos
 
 - Fase 2 → Fase 3 conservó dos entradas de comida, un registro de fuerza con su serie, una sesión de cardio con su tramo, el peso, las preferencias, el día y el acuse de una entrada. También se comprobó el historial anterior y un segundo pase del job.

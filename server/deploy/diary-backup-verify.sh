@@ -47,6 +47,9 @@ finish() {
             exit 1
         fi
     fi
+    if (( status != 0 )) && [[ $stage == upgrade_rehearsal ]]; then
+        grep -oE 'Diario target identity or role rejected|Diario migration already active|Diario migration history rejected|Operation journal schema incompatible|Pre-Diario catalog mismatch|Phase 3 catalog mismatch|Pre-existing records changed' "$work/private.log" | tail -n 1 || true
+    fi
     [[ $work == /tmp/nexlift-diary-backup.* && $scratch == /tmp/nexlift-diary-restore.* ]]
     rm -rf -- "$work" "$scratch"
     if (( status != 0 )); then printf 'NEXLIFT_BACKUP_FAILED stage=%s\n' "$stage" >&2; fi

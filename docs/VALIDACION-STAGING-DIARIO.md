@@ -96,3 +96,17 @@ Comprueba readiness y que el segundo pase del job no cambia el historial.
 Para volver a desplegar falta verificar un respaldo restaurable de la base real
 y aprobar el procedimiento de migración persistente. La consulta no cambia el
 historial. El job ensayado se limita a bases desechables.
+
+La consulta posterior desde el contenedor de NexLift confirmó PostgreSQL 17,
+catálogo de Coach exacto y cuatro migraciones aplicadas. Tras la autorización,
+se obtuvo un respaldo cifrado mediante snapshot de solo lectura. Una segunda
+instancia de PostgreSQL 17 restauró las 23 tablas con huellas y esquema iguales.
+En esa instancia se ejecutó dos veces el [plan persistente](REVISION-FINAL-DIARIO.md#expansión-persistente-de-diario-en-easypanel).
+El primer pase preservó el historial anterior y las filas. El segundo confirmó
+el catálogo listo sin volver a aplicar cambios. Se verificó el rol propietario
+en la consola de PostgreSQL. La base activa seguía con cuatro migraciones al
+cerrar el ensayo de recuperación.
+
+La candidata con los paquetes nativos de Sharp pasó la comprobación Linux,
+incluidos Docker, migración desechable, readiness, reinicio y cierre de Express y
+Fastify. [Ejecución de GitHub Actions](https://github.com/fernandosegrr/NexLift/actions/runs/46681459040).
