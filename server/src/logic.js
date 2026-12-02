@@ -1,6 +1,6 @@
 import { trainingCivilDate, trainingUtcOffsetMinutes, legacyTrainingDayBounds, civilDayOfWeek, getActiveTrainingBlock, elapsedWeekInBlock, routinePhaseStatusAt, detectPlateauForExercise as sharedDetectPlateauForExercise } from './generated/training.cjs';
-import { parseRepRange, resolveWeightIncrement, effectiveWorkoutSet, roundWorkoutWeight, adjustRepRangeForPhase, pickWorkReference, computeWorkoutSuggestion, suggestNextSetFromToday } from './generated/training.cjs';
-export { parseRepRange, resolveWeightIncrement, effectiveWorkoutSet, roundWorkoutWeight, adjustRepRangeForPhase, pickWorkReference, computeWorkoutSuggestion, suggestNextSetFromToday };
+import { parseRepRange, resolveWeightIncrement, effectiveWorkoutSet, roundWorkoutWeight, adjustRepRangeForPhase, pickWorkReference, computeWorkoutSuggestion, suggestNextSetFromToday, resolveExerciseLoadStep, stepUpLoad, stepDownLoad, deloadLoad, projectLandingReps, computeHypertrophySuggestion, suggestHypertrophyNextSet } from './generated/training.cjs';
+export { parseRepRange, resolveWeightIncrement, effectiveWorkoutSet, roundWorkoutWeight, adjustRepRangeForPhase, pickWorkReference, computeWorkoutSuggestion, suggestNextSetFromToday, resolveExerciseLoadStep, stepUpLoad, stepDownLoad, deloadLoad, projectLandingReps, computeHypertrophySuggestion, suggestHypertrophyNextSet };
 import { parseLegacyShortcutEffort, convertLegacyShortcutRir } from './generated/training.cjs';
 
 // Funciones puras extraídas de server/src/index.js (P1 del plan de mejoras) para

@@ -21,6 +21,7 @@ export * from './domain/training/effort.js';
 export * from './domain/training/personalRecords.js';
 
 export * from './domain/training/smartLoading.js';
+export * from './domain/training/hypertrophyLoading.js';
 
 export * from './domain/training/calendar.js';
 export * from './domain/training/volume.js';

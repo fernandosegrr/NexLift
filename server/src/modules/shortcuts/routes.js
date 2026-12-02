@@ -2,10 +2,8 @@ import { resolveTargetDate } from '../../logic.js';
 import { getTodayName } from '../../logic.js';
 import { mexicoCityDayOfWeek } from '../../logic.js';
 import { getRoutinePhaseStatus } from '../../logic.js';
-import { computeWorkoutSuggestion } from '../../logic.js';
-import { suggestNextSetFromToday } from '../../logic.js';
-import { roundWorkoutWeight } from '../../logic.js';
-import { resolveWeightIncrement } from '../../logic.js';
+import { computeHypertrophySuggestion } from '../../logic.js';
+import { suggestHypertrophyNextSet } from '../../logic.js';
 import { parseRepRange } from '../../logic.js';
 import { effectiveWorkoutSet } from '../../logic.js';
 import { findRoutineDayForWeekday } from '../../logic.js';
@@ -110,21 +108,35 @@ app.get('/api/shortcuts/next-set', authMiddleware, async (req, res) => {
             source: 'none'
         };
 
-        const increment = resolveWeightIncrement(nextExercise.muscleGroup, nextExercise.name);
         const { lo, hi } = parseRepRange(nextExercise.targetReps);
+        const loadConfig = prisma.coachExerciseConfig
+            ? await prisma.coachExerciseConfig.findFirst({
+                where: { userId: req.userId, exerciseId: nextExercise.id },
+                select: { equipment: true, increment: true, availableLoads: true }
+            }).catch(() => null)
+            : null;
 
         // Si ya hay series de HOY con RIR en este ejercicio → autorregulación
-        // intra-sesión (puede bajar peso). Usa todayLogs ya cargados arriba.
+        // intra-sesión realista de hipertrofia. Usa todayLogs ya cargados arriba.
         const todayLogForExercise = todayLogs.find(l => l.exerciseId === nextExercise.id);
+        const historyForInter = todayLogForExercise
+            ? history.filter(h => h.id !== todayLogForExercise.id)
+            : history;
+
         if (todayLogForExercise && (todayLogForExercise.sets || []).length > 0) {
             const completedToday = todayLogForExercise.sets
                 .map(effectiveWorkoutSet)
                 .filter(s => s.weight > 0 && s.reps > 0);
-            const intra = suggestNextSetFromToday(completedToday, {
-                lo, hi, increment, phase: phaseStatus.phase
+            const intra = suggestHypertrophyNextSet(completedToday, {
+                lo,
+                hi,
+                muscleGroup: nextExercise.muscleGroup,
+                exerciseName: nextExercise.name,
+                phase: phaseStatus.phase,
+                config: loadConfig,
+                historySessions: historyForInter.length ? historyForInter : history
             });
             if (intra) {
-                // No re-aplicar deload: las series de hoy ya van al peso de la sesión
                 return res.json({
                     ...base,
                     suggestedWeight: intra.weight,
@@ -135,32 +147,27 @@ app.get('/api/shortcuts/next-set', authMiddleware, async (req, res) => {
             }
         }
 
-        // Historial para entre-sesiones: excluye el log de hoy (parcial) si existe
-        const historyForInter = todayLogForExercise
-            ? history.filter(h => h.id !== todayLogForExercise.id)
-            : history;
-
         if (historyForInter.length === 0 && history.length === 0) {
             return res.json({ ...base, rationale: 'sin historial', source: 'none' });
         }
 
-        const suggestion = computeWorkoutSuggestion(
+        const suggestion = computeHypertrophySuggestion(
             historyForInter.length ? historyForInter : history,
             nextExercise.targetReps,
-            increment,
-            phaseStatus.phase
+            {
+                muscleGroup: nextExercise.muscleGroup,
+                exerciseName: nextExercise.name,
+                phase: phaseStatus.isDeload ? 'deload' : phaseStatus.phase,
+                config: loadConfig,
+                now: targetDate
+            }
         );
 
         if (!suggestion) {
             return res.json({ ...base, rationale: 'sin historial', source: 'none' });
         }
 
-        // Descarga: reduce el peso sugerido ~10% (misma rejilla de redondeo que la
-        // sugerencia normal), sin tocar `rationale` — lo consume el Atajo de iOS
-        // externo y no se controla cómo parsea ese string.
-        const suggestedWeight = phaseStatus.isDeload
-            ? roundWorkoutWeight(suggestion.weight * 0.9, increment, suggestion.weight)
-            : suggestion.weight;
+        const suggestedWeight = suggestion.weight;
 
         // Instrumentación de calibración (P5 del plan de mejoras, v2.6.2) — una
         // fila por sugerencia MOSTRADA (no solo aplicada) vía el Atajo. Fire-and-

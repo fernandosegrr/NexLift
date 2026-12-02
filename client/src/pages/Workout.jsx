@@ -1,4 +1,5 @@
 import RirDialog from '../features/workouts/RirDialog';
+import LoadStepDialog from '../features/workouts/LoadStepDialog';
 import SetCard from '../features/workouts/SetCard';
 import { useRestTimer } from '../features/workouts/useRestTimer';
 import { formRirToStoredRpe, storedRpeToFormRir } from '../generated/training.js';
@@ -6,16 +7,16 @@ import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
     ArrowLeft, Check, Save, Trophy, History, X, ChevronLeft, ChevronRight,
-    Target, ArrowRight, TrendingUp, Sparkles, Dumbbell, AlertTriangle, Percent, Pencil, FileDown, Loader2
+    Target, ArrowRight, TrendingUp, Sparkles, Dumbbell, AlertTriangle, Percent, Pencil, FileDown, Loader2, SlidersHorizontal
 } from 'lucide-react';
 import { api, operationRuntime, operationsEnabled } from '../services/api';
 import { useToast } from '../components/ui/Toast';
 import { Portal } from '../components/ui/Portal';
 import {
-    computeWorkoutSuggestion,
-    suggestNextSetFromToday,
+    computeHypertrophySuggestion,
+    suggestHypertrophyNextSet,
+    resolveExerciseLoadStep,
     effectiveWorkoutSet,
-    resolveWeightIncrement,
     roundWorkoutWeight,
     parseRepRange
 } from '../utils/smartLoading';
@@ -83,7 +84,7 @@ function estimate1RM(set) {
 // Deriva mejor anterior + sugerencia + sesiones de goal a partir de un array de
 // historial ya cargado (DESC). Extraída para reusar el caché de fetchDay sin un
 // GET /history extra por cada cambio de ejercicio.
-function deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseName) {
+function deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseName, loadConfig = null) {
     const sessions = (history || []).filter(s => Array.isArray(s?.sets) && s.sets.length > 0);
     if (sessions.length === 0) {
         return { previousBest: null, suggestion: null, goalSessions: [], lastSession: null };
@@ -115,12 +116,13 @@ function deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseN
 
     // S1 (entre sesiones): anclar en la sesión pasada, NO en un log parcial de hoy
     // (misma regla que GET /api/shortcuts/next-set). Si solo hay datos de hoy, cae a eso.
-    const increment = resolveWeightIncrement(muscleGroup, exerciseName);
     const anchorSessions = priorSessions.length > 0 ? priorSessions : sessions;
-    const raw = computeWorkoutSuggestion(anchorSessions, targetReps, increment, phase);
-    const suggestion = (raw && phase === 'deload')
-        ? { ...raw, weight: roundWeight(raw.weight * 0.9, increment, raw.weight) }
-        : raw;
+    const suggestion = computeHypertrophySuggestion(anchorSessions, targetReps, {
+        muscleGroup,
+        exerciseName,
+        phase,
+        config: loadConfig
+    });
 
     // goalPlanner espera ASC (regresión lineal: más viejo primero)
     const goalSessions = sessions.slice().reverse().map(s => {
@@ -145,7 +147,7 @@ function deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseN
 // `preloadedHistory`: si el padre ya trajo el historial en batch (fetchDay), se
 // usa directo y se evita un round-trip. Si es undefined, hace fetch propio
 // (p.ej. tras invalidar el caché al guardar).
-function useExerciseHistory(exerciseId, targetReps, muscleGroup, phase, exerciseName, preloadedHistory) {
+function useExerciseHistory(exerciseId, targetReps, muscleGroup, phase, exerciseName, preloadedHistory, loadConfig = null) {
     const [previousBest, setPreviousBest] = useState(null);
     const [suggestion, setSuggestion] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -167,7 +169,7 @@ function useExerciseHistory(exerciseId, targetReps, muscleGroup, phase, exercise
 
         function apply(history) {
             if (currentRequestRef.current !== requestId) return;
-            const derived = deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseName);
+            const derived = deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseName, loadConfig);
             setPreviousBest(derived.previousBest);
             setSuggestion(derived.suggestion);
             setGoalSessions(derived.goalSessions);
@@ -198,7 +200,7 @@ function useExerciseHistory(exerciseId, targetReps, muscleGroup, phase, exercise
             }
         })();
         return () => { if (currentRequestRef.current === requestId) currentRequestRef.current = null; };
-    }, [exerciseId, targetReps, muscleGroup, phase, exerciseName, preloadedHistory]);
+    }, [exerciseId, targetReps, muscleGroup, phase, exerciseName, preloadedHistory, loadConfig]);
 
     return { previousBest, suggestion, loading, goalSessions, lastSession };
 }
@@ -399,7 +401,10 @@ function WorkoutPage() {
     // useExerciseHistory al cambiar de ejercicio). historiesLoaded=false → el
     // hook hace fetch propio; true → usa el mapa (array vacío = sin historial).
     const [historyByExerciseId, setHistoryByExerciseId] = useState({});
+    const [configByExerciseId, setConfigByExerciseId] = useState({});
     const [historiesLoaded, setHistoriesLoaded] = useState(false);
+    const [showLoadStepModal, setShowLoadStepModal] = useState(false);
+    const [savingLoadConfig, setSavingLoadConfig] = useState(false);
 
     // Custom hooks
     const {
@@ -416,13 +421,15 @@ function WorkoutPage() {
     const preloadedHistory = currentExercise && historiesLoaded
         ? (historyByExerciseId[currentExercise.id] ?? [])
         : undefined;
+    const currentLoadConfig = currentExercise ? (configByExerciseId[currentExercise.id] ?? null) : null;
     const { previousBest, suggestion, goalSessions, lastSession } = useExerciseHistory(
         currentExercise?.id,
         currentExercise?.targetReps,
         currentExercise?.muscleGroup,
         workoutState.phase,
         currentExercise?.name,
-        preloadedHistory
+        preloadedHistory,
+        currentLoadConfig
     );
 
     // Objetivos activos del usuario — lista pequeña, independiente del ejercicio
@@ -530,17 +537,35 @@ function WorkoutPage() {
                 // Batch de historiales ANTES de exponer exercises al árbol React —
                 // así useExerciseHistory recibe preloadedHistory en el primer
                 // render del ejercicio y no dispara un GET extra en paralelo.
-                const pairs = await Promise.all(
-                    exercises.map(async (ex) => {
-                        try {
-                            const h = await api.getExerciseHistory(ex.id);
-                            return [ex.id, Array.isArray(h) ? h : []];
-                        } catch {
-                            return [ex.id, []];
-                        }
-                    })
-                );
+                const [pairs, configPairs] = await Promise.all([
+                    Promise.all(
+                        exercises.map(async (ex) => {
+                            try {
+                                const h = await api.getExerciseHistory(ex.id);
+                                return [ex.id, Array.isArray(h) ? h : []];
+                            } catch {
+                                return [ex.id, []];
+                            }
+                        })
+                    ),
+                    Promise.all(
+                        exercises.map(async (ex) => {
+                            try {
+                                const cfg = await api.coach(`/exercises/${ex.id}/config`);
+                                return [ex.id, cfg && typeof cfg === 'object' ? cfg : null];
+                            } catch {
+                                try {
+                                    const local = localStorage.getItem(`nexlift_load_step:${ex.id}`);
+                                    return [ex.id, local ? JSON.parse(local) : null];
+                                } catch {
+                                    return [ex.id, null];
+                                }
+                            }
+                        })
+                    )
+                ]);
                 const map = Object.fromEntries(pairs);
+                setConfigByExerciseId(Object.fromEntries(configPairs));
                 const context = { ownerId: user.id, dayId, originalDay, exercises, dayName: day.dayName || '',
                     phase: routine.phase || null, historyByExerciseId: map };
                 if (indexedStorageEnabled) setDayContext(context);
@@ -812,14 +837,63 @@ function WorkoutPage() {
         () => parseRepRange(currentExercise?.targetReps),
         [currentExercise?.targetReps]
     );
-    const weightIncrement = useMemo(
-        () => resolveWeightIncrement(currentExercise?.muscleGroup, currentExercise?.name),
-        [currentExercise?.muscleGroup, currentExercise?.name]
+    const resolvedLoadStep = useMemo(
+        () => resolveExerciseLoadStep({
+            muscleGroup: currentExercise?.muscleGroup,
+            exerciseName: currentExercise?.name,
+            config: currentLoadConfig,
+            sessions: preloadedHistory
+        }),
+        [currentExercise?.muscleGroup, currentExercise?.name, currentLoadConfig, preloadedHistory]
     );
 
-    // Sugerencia por fila (derecha naranja en SetCard):
-    // - Antes de completar ninguna: S1…Sn muestran la global (entre sesiones)
-    // - Tras completar con RIR: la siguiente incompleta usa autorregulación de hoy
+    const handleSaveLoadConfig = useCallback(async ({ increment, availableLoads }) => {
+        if (!currentExercise?.id) return;
+        setSavingLoadConfig(true);
+        const prev = configByExerciseId[currentExercise.id];
+        const payload = {
+            directMuscle: prev?.directMuscle ?? null,
+            secondaryMuscles: Array.isArray(prev?.secondaryMuscles) ? prev.secondaryMuscles : [],
+            indirectWeight: prev?.indirectWeight ?? 0.5,
+            equipment: prev?.equipment ?? null,
+            increment,
+            availableLoads
+        };
+        try {
+            const saved = await api.coach(`/exercises/${currentExercise.id}/config`, payload, 'PUT');
+            setConfigByExerciseId(curr => ({ ...curr, [currentExercise.id]: saved }));
+            try { localStorage.setItem(`nexlift_load_step:${currentExercise.id}`, JSON.stringify(saved)); } catch { /* ignore */ }
+            setShowLoadStepModal(false);
+            toast.success(
+                availableLoads.length
+                    ? `Placas guardadas (${availableLoads.length} cargas)`
+                    : increment != null
+                        ? `Salto actualizado a ±${increment} kg`
+                        : 'Salto automático activado'
+            );
+        } catch (err) {
+            if (err?.status === 404) {
+                setConfigByExerciseId(curr => ({ ...curr, [currentExercise.id]: payload }));
+                try { localStorage.setItem(`nexlift_load_step:${currentExercise.id}`, JSON.stringify(payload)); } catch { /* ignore */ }
+                setShowLoadStepModal(false);
+                toast.success(
+                    availableLoads.length
+                        ? `Placas guardadas en este dispositivo (${availableLoads.length})`
+                        : increment != null
+                            ? `Salto guardado a ±${increment} kg`
+                            : 'Salto automático activado'
+                );
+            } else {
+                toast.error(err?.message || 'No se pudo guardar el salto de peso');
+            }
+        } finally {
+            setSavingLoadConfig(false);
+        }
+    }, [currentExercise?.id, configByExerciseId, toast]);
+
+    // Sugerencia por fila:
+    // - Antes de completar ninguna: S1…Sn muestran la sugerencia entre sesiones (V2 hipertrofia)
+    // - Tras completar con RIR: la siguiente incompleta usa autorregulación realista de hoy
     const suggestionByIndex = useMemo(() => {
         if (isAlreadyLogged || !currentExercise) return {};
         const completedToday = [];
@@ -833,8 +907,8 @@ function WorkoutPage() {
                 const eff = effectiveSet({
                     weight: s.weight,
                     reps: s.reps,
-                    weightRight: s.weightR,
-                    repsRight: s.repsR,
+                    weightRight: isUnilateral && s.weightR !== '' ? s.weightR : null,
+                    repsRight: isUnilateral && s.repsR !== '' ? s.repsR : null,
                     rir: s.rir,
                     rpe: formRirToStoredRpe(s.rir)
                 });
@@ -847,7 +921,6 @@ function WorkoutPage() {
         }
 
         if (!anyCompleted) {
-            // Plan de la sesión: misma meta en cada fila vacía (S1 Smart Loading)
             if (suggestion) {
                 for (let i = 0; i < sets.length; i++) {
                     if (!sets[i].completed) map[i] = suggestion;
@@ -856,61 +929,27 @@ function WorkoutPage() {
             return map;
         }
 
-        // Siguiente serie tras RIR de hoy
         for (let i = 0; i < sets.length; i++) {
             const s = sets[i];
             if (s.completed) continue;
-            const sug = suggestNextSetFromToday(completedToday, {
+            const sug = suggestHypertrophyNextSet(completedToday, {
                 lo: repLo,
                 hi: repHi,
-                increment: weightIncrement,
-                phase: workoutState.phase
+                muscleGroup: currentExercise.muscleGroup,
+                exerciseName: currentExercise.name,
+                phase: workoutState.phase,
+                config: currentLoadConfig,
+                historySessions: preloadedHistory
             });
             if (sug) map[i] = sug;
-            break; // solo la próxima serie en curso
+            break;
         }
         return map;
-    }, [sets, isAlreadyLogged, currentExercise, repLo, repHi, weightIncrement, workoutState.phase, suggestion]);
+    }, [sets, isAlreadyLogged, isUnilateral, currentExercise, repLo, repHi, workoutState.phase, currentLoadConfig, preloadedHistory, suggestion]);
 
 
-    // Auto-rellena la siguiente serie vacía solo con autorregulación de HOY (source:intra).
-    // La sugerencia global (entre sesiones) se aplica tocando "Sugerido" o el coach, no sola.
-    const lastAutofillKeyRef = useRef('');
-    useEffect(() => {
-        if (isAlreadyLogged) return;
-        const entries = Object.entries(suggestionByIndex).filter(
-            ([, sug]) => sug && sug.source === 'intra'
-        );
-        if (!entries.length) return;
-        const [idxStr, sug] = entries[0];
-        const idx = parseInt(idxStr, 10);
-        const s = sets[idx];
-        if (!s || s.completed) return;
-        // Solo si está vacía (no pisar lo que el usuario escribió)
-        if (s.weight || s.reps) return;
-        const key = `${currentExercise?.id}:${idx}:${sug.weight}x${sug.reps}`;
-        if (lastAutofillKeyRef.current === key) return;
-        lastAutofillKeyRef.current = key;
-        setSets(prev => {
-            const next = [...prev];
-            if (!next[idx] || next[idx].weight || next[idx].reps) return prev;
-            const filled = {
-                ...next[idx],
-                weight: String(sug.weight),
-                reps: String(sug.reps)
-            };
-            if (isUnilateral) {
-                filled.weightR = String(sug.weight);
-                filled.repsR = String(sug.reps);
-            }
-            next[idx] = filled;
-            return next;
-        });
-        // Log de calibración (fire-and-forget)
-        if (currentExercise?.id) {
-            api.logSuggestionApplied(currentExercise.id, sug.weight, sug.reps, workoutState.phase).catch(() => {});
-        }
-    }, [suggestionByIndex, sets, isAlreadyLogged, isUnilateral, currentExercise, workoutState.phase]);
+    // Las sugerencias (entre sesiones e intra-sesión) se muestran en el chip "Sugerido"
+    // de cada fila para aplicarlas en 1 toque sin rellenar ni bloquear series vacías.
 
     const applySetSuggestion = useCallback((index, sug) => {
         if (isAlreadyLogged || !sug) return;
@@ -1458,6 +1497,26 @@ function WorkoutPage() {
                     >
                         <span>{isUnilateral ? 'Unilateral' : 'Bilateral'}</span>
                     </button>
+                    {currentExercise && (
+                        <button
+                            type="button"
+                            onClick={() => setShowLoadStepModal(true)}
+                            aria-label="Configurar salto de peso"
+                            data-liquid-lens="pill"
+                            className="workout-pill-btn liquid-surface min-h-[44px] px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)]/90 inline-flex items-center gap-1.5 transition-transform active:scale-95"
+                        >
+                            <SlidersHorizontal size={13} className="text-[var(--primary)]" aria-hidden />
+                            <span>
+                                {resolvedLoadStep.source === 'available-loads'
+                                    ? `Placas (${resolvedLoadStep.availableLoads.length})`
+                                    : Math.abs(resolvedLoadStep.step - 2.27) < 0.05
+                                        ? '±2.3 kg (5 lb)'
+                                        : Math.abs(resolvedLoadStep.step - 4.54) < 0.05
+                                            ? '±4.5 kg (10 lb)'
+                                            : `±${resolvedLoadStep.step} kg`}
+                            </span>
+                        </button>
+                    )}
                     {goalTarget && !goalTarget.planExhausted && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[var(--primary)] bg-[var(--primary)]/10 border border-[var(--primary)]/25 px-2.5 py-1.5 rounded-full">
                             <Target size={12} aria-hidden />
@@ -1552,6 +1611,18 @@ function WorkoutPage() {
 
             {/* Pregunta RIR obligatoria al completar serie */}
             {rirPrompt && <RirDialog index={rirPrompt.index} onClose={() => setRirPrompt(null)} onAnswer={answerRirPrompt} />}
+
+            {/* Modal de salto real de barra / polea / máquina */}
+            {showLoadStepModal && currentExercise && (
+                <LoadStepDialog
+                    exerciseName={currentExercise.name}
+                    initialConfig={currentLoadConfig}
+                    resolvedStep={resolvedLoadStep}
+                    saving={savingLoadConfig}
+                    onSave={handleSaveLoadConfig}
+                    onClose={() => setShowLoadStepModal(false)}
+                />
+            )}
 
             {/* Botón Copiar Peso (Solo si hay datos y no está bloqueado) */}
             {!isAlreadyLogged && sets[0]?.weight && sets.length > 1 && (
@@ -1710,7 +1781,7 @@ function WorkoutPage() {
                         )}
                         <WarmupCalculator
                             base1RM={estimate1RM(suggestion || previousBest)}
-                            increment={resolveWeightIncrement(currentExercise?.muscleGroup, currentExercise?.name)}
+                            increment={resolvedLoadStep.step}
                         />
                     </div>
                 </details>
