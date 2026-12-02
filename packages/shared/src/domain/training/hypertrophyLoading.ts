@@ -8,8 +8,8 @@ import type { EffectiveSmartSet, LegacySmartPhase, LegacySmartSet, RepRange, Sma
  *   RIR 0 dentro del rango NO fuerza back-off ni reducciones encadenadas.
  * - Escalones reales por aparato: placas configuradas (`availableLoads`), paso
  *   explícito (`increment`: 4 kg máquinas, 5 kg barra discos 2.5×2, 7 kg poleas,
- *   2.3 kg poleas de 5 lb), inferencia automática desde el historial (con ajuste
- *   a placas ya observadas en esa máquina) y respaldo realista sin inventar `.5 kg`.
+ *   2.3 kg poleas con placas decimales en kg), inferencia automática desde el
+ *   historial (con ajuste a placas ya observadas) y respaldo realista en kg.
  * - Proyección de aterrizaje (Epley conservador) para saltos grandes de máquina/polea:
  *   extiende reps antes de saltar si la siguiente placa te sacaría del rango efectivo.
  */
@@ -31,7 +31,7 @@ export interface ResolvedLoadStep {
     readonly source: LoadStepSource;
     readonly availableLoads: readonly number[];
     readonly observedLoads?: readonly number[];
-    readonly isPoundStack?: boolean;
+    readonly isDecimalCableStack?: boolean;
 }
 
 export interface HypertrophyInterOptions {
@@ -64,10 +64,10 @@ export interface HypertrophySuggestion {
     readonly projectedLandingReps?: number | null;
 }
 
-const LB_TO_KG = 0.45359237;
-const STEP_5LB_KG = 2.27;
-const STEP_10LB_KG = 4.54;
-const STEP_15LB_KG = 6.8;
+const COMMERCIAL_CABLE_UNIT_KG = 0.45359237;
+const STEP_SMALL_CABLE_KG = 2.3;
+const STEP_MED_CABLE_KG = 4.5;
+const STEP_LARGE_CABLE_KG = 6.8;
 
 const METRIC_GYM_STEPS = [1, 1.25, 2, 2.5, 3, 4, 5, 6, 7, 7.5, 8, 10] as const;
 const LIGHT_DUMBBELL_OR_ISOLATION_RE = /mancuerna|dumbbell|elevaci[oó]n(?:es)?\s+lateral|elev\.\s*lateral|p[aá]jaro|vuelo|face\s*pull|curl\s+(?:de\s+)?b[ií]ceps|curl\s+martillo|curl\s+concentrado|curl\s+predicador|patada|copa|mu[ñn]eca|antebrazo|encogimiento/i;
@@ -82,30 +82,33 @@ function round2(n: number): number {
     return Math.round(n * 100) / 100;
 }
 
-function isPoundStackStep(step: number): boolean {
-    return Math.abs(step - STEP_5LB_KG) <= 0.08
-        || Math.abs(step - 2.3) <= 0.05
-        || Math.abs(step - STEP_10LB_KG) <= 0.08
-        || Math.abs(step - 4.5) <= 0.05
-        || Math.abs(step - STEP_15LB_KG) <= 0.08;
+function isDecimalCableStep(step: number): boolean {
+    return Math.abs(step - STEP_SMALL_CABLE_KG) <= 0.08
+        || Math.abs(step - 2.27) <= 0.05
+        || Math.abs(step - STEP_MED_CABLE_KG) <= 0.08
+        || Math.abs(step - 4.54) <= 0.05
+        || Math.abs(step - STEP_LARGE_CABLE_KG) <= 0.08;
 }
 
-function looksLikePoundConvertedWeight(weight: number): boolean {
+/**
+ * Detecta placas comerciales etiquetadas en kg con decimales de fábrica
+ * (2.3, 4.5, 6.8, 9.1, 11.3, 13.6, 15.9, 18.1, 20.4, 22.7 kg...).
+ */
+function looksLikeDecimalCablePlate(weight: number): boolean {
     if (!Number.isFinite(weight) || weight <= 0) return false;
-    const lbs = weight / LB_TO_KG;
-    const nearest5Lb = Math.round(lbs / 5) * 5;
-    if (nearest5Lb <= 0) return false;
-    const expectedKg = nearest5Lb * LB_TO_KG;
-    // Debe tener parte decimal no-entera ni .5 (ej. 2.3, 4.5, 6.8, 9.1, 11.3, 13.6, 15.9, 18.1, 20.4, 22.7...)
+    const units = weight / COMMERCIAL_CABLE_UNIT_KG;
+    const nearest5 = Math.round(units / 5) * 5;
+    if (nearest5 <= 0) return false;
+    const expectedKg = nearest5 * COMMERCIAL_CABLE_UNIT_KG;
     const frac = Math.abs(weight - Math.round(weight));
     const isNotIntegerOrHalf = frac > 0.05 && Math.abs(frac - 0.5) > 0.05;
     return isNotIntegerOrHalf && Math.abs(weight - expectedKg) <= 0.22;
 }
 
-function snapPoundLoad(targetKg: number): number {
-    const lbs = targetKg / LB_TO_KG;
-    const nearest5Lb = Math.max(5, Math.round(lbs / 5) * 5);
-    return round1(nearest5Lb * LB_TO_KG);
+function snapDecimalCablePlate(targetKg: number): number {
+    const units = targetKg / COMMERCIAL_CABLE_UNIT_KG;
+    const nearest5 = Math.max(5, Math.round(units / 5) * 5);
+    return round1(nearest5 * COMMERCIAL_CABLE_UNIT_KG);
 }
 
 function cleanPhase(phase: LegacySmartPhase | undefined): SmartPhase {
@@ -127,14 +130,14 @@ function daysBetween(older: string | Date | number | null | undefined, newer: st
     return Math.max(0, Math.floor((b - a) / (24 * 60 * 60 * 1000)));
 }
 
-function snapToStandardStep(diff: number, isPoundStack: boolean): number | null {
-    // Solo aceptar pasos en libras (5 lb = 2.27 kg, 10 lb = 4.54 kg, 15 lb = 6.8 kg)
-    // cuando la torre/polea realmente opera en libras convertidas; en máquinas métricas
-    // con pesa magnética adicional (+2.3 kg) preservamos el salto principal de las placas (4, 5, 7 kg).
-    if (isPoundStack) {
-        if (Math.abs(diff - STEP_5LB_KG) <= 0.2) return STEP_5LB_KG;
-        if (Math.abs(diff - STEP_10LB_KG) <= 0.25) return STEP_10LB_KG;
-        if (Math.abs(diff - STEP_15LB_KG) <= 0.16) return STEP_15LB_KG;
+function snapToStandardStep(diff: number, isDecimalCableStack: boolean): number | null {
+    // Solo aceptar saltos decimales de polea comercial (2.3, 4.5, 6.8 kg) cuando
+    // el historial usa placas impresas con esa serie decimal en kg; en máquinas
+    // con placas enteras y pesa magnética (+2.3 kg) preservamos el salto base (4, 5, 7 kg).
+    if (isDecimalCableStack) {
+        if (Math.abs(diff - STEP_SMALL_CABLE_KG) <= 0.2) return STEP_SMALL_CABLE_KG;
+        if (Math.abs(diff - STEP_MED_CABLE_KG) <= 0.25) return STEP_MED_CABLE_KG;
+        if (Math.abs(diff - STEP_LARGE_CABLE_KG) <= 0.16) return STEP_LARGE_CABLE_KG;
     }
     for (const candidate of METRIC_GYM_STEPS) {
         if (Math.abs(diff - candidate) <= 0.15) return candidate;
@@ -145,12 +148,12 @@ function snapToStandardStep(diff: number, isPoundStack: boolean): number | null 
 interface HistoryStepAnalysis {
     readonly step: number | null;
     readonly observedLoads: readonly number[];
-    readonly isPoundStack: boolean;
+    readonly isDecimalCableStack: boolean;
 }
 
 function analyzeHistoryLoads(sessions: readonly HypertrophySession[] | null | undefined): HistoryStepAnalysis {
     if (!sessions || sessions.length === 0) {
-        return { step: null, observedLoads: [], isPoundStack: false };
+        return { step: null, observedLoads: [], isDecimalCableStack: false };
     }
 
     const weightFreq = new Map<number, number>();
@@ -170,7 +173,7 @@ function analyzeHistoryLoads(sessions: readonly HypertrophySession[] | null | un
     }
 
     if (weightFreq.size === 0) {
-        return { step: null, observedLoads: [], isPoundStack: false };
+        return { step: null, observedLoads: [], isDecimalCableStack: false };
     }
 
     const allUnique = [...weightFreq.keys()].sort((a, b) => a - b);
@@ -179,27 +182,27 @@ function analyzeHistoryLoads(sessions: readonly HypertrophySession[] | null | un
     // Placas reales observadas del equipo (>= 25% del máximo para incluir back-offs reales)
     const observedLoads = allUnique.filter(w => w >= maxW * 0.25);
 
-    // Detectar si esta máquina/polea usa pesos convertidos de libras (5 lb = 2.27 kg)
-    let poundWeightHits = 0;
+    // Detectar si esta polea usa placas con incrementos decimales en kg (2.3, 4.5, 6.8, 9.1, 11.3...)
+    let decimalPlateHits = 0;
     let totalWeightHits = 0;
     for (const [w, freq] of weightFreq.entries()) {
         totalWeightHits += freq;
-        if (looksLikePoundConvertedWeight(w)) poundWeightHits += freq;
+        if (looksLikeDecimalCablePlate(w)) decimalPlateHits += freq;
     }
-    const isPoundStack = totalWeightHits >= 2 && poundWeightHits / totalWeightHits >= 0.45;
+    const isDecimalCableStack = totalWeightHits >= 2 && decimalPlateHits / totalWeightHits >= 0.45;
 
     // Para inferir el salto principal, enfocarse en pesos de trabajo (>= 50% del máximo).
-    // En máquinas métricas que a veces usan pesa magnética adicional (+2.3 kg), aislar las placas base
+    // En máquinas con placas enteras y pesa adicional (+2.3 kg), aislar las placas base
     // para que un +2.3 intermedio (ej. 75.3 entre 73 y 80) no oculte el salto real de 7 kg o 4 kg.
     const rawWorking = allUnique.filter(w => w >= maxW * 0.5);
-    const metricBaseWorking = !isPoundStack
+    const metricBaseWorking = !isDecimalCableStack
         ? rawWorking.filter(w => Math.abs(w - Math.round(w)) <= 0.05 || Math.abs((w * 2) % 2 - 1) <= 0.05)
         : [];
     const workingWeights = metricBaseWorking.length >= 2 && metricBaseWorking.length >= rawWorking.length * 0.5
         ? metricBaseWorking
         : rawWorking;
     if (workingWeights.length < 2) {
-        return { step: isPoundStack ? STEP_5LB_KG : null, observedLoads, isPoundStack };
+        return { step: isDecimalCableStack ? STEP_SMALL_CABLE_KG : null, observedLoads, isDecimalCableStack };
     }
 
     // Ponderar cada diferencia entre placas consecutivas por la frecuencia real de uso
@@ -210,7 +213,7 @@ function analyzeHistoryLoads(sessions: readonly HypertrophySession[] | null | un
         const wCurr = workingWeights[i]!;
         const diff = round2(wCurr - wPrev);
         if (diff < 0.8 || diff > 15) continue;
-        const snapped = snapToStandardStep(diff, isPoundStack);
+        const snapped = snapToStandardStep(diff, isDecimalCableStack);
         if (snapped != null) {
             const pairSupport = Math.min(weightFreq.get(wPrev) ?? 1, weightFreq.get(wCurr) ?? 1);
             const score = 1 + Math.min(3, pairSupport) * 0.5;
@@ -218,13 +221,12 @@ function analyzeHistoryLoads(sessions: readonly HypertrophySession[] | null | un
         }
     }
 
-    // Si es torre en libras y casi todos los pesos son múltiplos de 5 lb (2.27 kg), dar apoyo directo
-    if (isPoundStack && scores.has(STEP_5LB_KG)) {
-        scores.set(STEP_5LB_KG, (scores.get(STEP_5LB_KG) ?? 0) + 1.2);
+    if (isDecimalCableStack && scores.has(STEP_SMALL_CABLE_KG)) {
+        scores.set(STEP_SMALL_CABLE_KG, (scores.get(STEP_SMALL_CABLE_KG) ?? 0) + 1.2);
     }
 
     if (scores.size === 0) {
-        return { step: isPoundStack ? STEP_5LB_KG : null, observedLoads, isPoundStack };
+        return { step: isDecimalCableStack ? STEP_SMALL_CABLE_KG : null, observedLoads, isDecimalCableStack };
     }
 
     let bestStep: number | null = null;
@@ -239,7 +241,7 @@ function analyzeHistoryLoads(sessions: readonly HypertrophySession[] | null | un
     return {
         step: bestStep,
         observedLoads,
-        isPoundStack: isPoundStack || (bestStep != null && isPoundStackStep(bestStep)),
+        isDecimalCableStack: isDecimalCableStack || (bestStep != null && isDecimalCableStep(bestStep)),
     };
 }
 
@@ -269,7 +271,7 @@ export function resolveExerciseLoadStep(params: {
             source: 'available-loads',
             availableLoads: rawLoads,
             observedLoads: rawLoads,
-            isPoundStack: isPoundStackStep(medianStep),
+            isDecimalCableStack: isDecimalCableStep(medianStep),
         };
     }
 
@@ -282,7 +284,7 @@ export function resolveExerciseLoadStep(params: {
             source: 'configured',
             availableLoads: [],
             observedLoads: history.observedLoads,
-            isPoundStack: isPoundStackStep(inc),
+            isDecimalCableStack: isDecimalCableStep(inc),
         };
     }
 
@@ -292,7 +294,7 @@ export function resolveExerciseLoadStep(params: {
             source: 'history-inferred',
             availableLoads: [],
             observedLoads: history.observedLoads,
-            isPoundStack: history.isPoundStack,
+            isDecimalCableStack: history.isDecimalCableStack,
         };
     }
 
@@ -306,25 +308,25 @@ export function resolveExerciseLoadStep(params: {
             ? history.observedLoads[history.observedLoads.length - 1]!
             : null;
     const hasHalfKg = refWeight != null && Math.abs((refWeight * 2) % 2 - 1) < 0.05;
-    const isPoundCurrent = refWeight != null && looksLikePoundConvertedWeight(refWeight);
+    const isDecimalCurrent = refWeight != null && looksLikeDecimalCablePlate(refWeight);
 
-    if (isCable && (isPoundCurrent || (refWeight != null && refWeight <= 35))) {
+    if (isCable && (isDecimalCurrent || (refWeight != null && refWeight <= 35))) {
         return {
-            step: isPoundCurrent ? STEP_5LB_KG : 2.5,
+            step: isDecimalCurrent ? STEP_SMALL_CABLE_KG : 2.5,
             source: 'equipment-default',
             availableLoads: [],
             observedLoads: history.observedLoads,
-            isPoundStack: isPoundCurrent,
+            isDecimalCableStack: isDecimalCurrent,
         };
     }
 
     if (isDumbbell || (refWeight != null && refWeight < 20 && !BARBELL_OR_HEAVY_MACHINE_RE.test(exerciseName))) {
         return {
-            step: isPoundCurrent ? STEP_5LB_KG : hasHalfKg ? 2.5 : 2,
+            step: isDecimalCurrent ? STEP_SMALL_CABLE_KG : hasHalfKg ? 2.5 : 2,
             source: 'equipment-default',
             availableLoads: [],
             observedLoads: history.observedLoads,
-            isPoundStack: isPoundCurrent,
+            isDecimalCableStack: isDecimalCurrent,
         };
     }
 
@@ -335,7 +337,7 @@ export function resolveExerciseLoadStep(params: {
         source: 'equipment-default',
         availableLoads: [],
         observedLoads: history.observedLoads,
-        isPoundStack: false,
+        isDecimalCableStack: false,
     };
 }
 
@@ -383,8 +385,8 @@ export function stepUpLoad(current: number, resolved: ResolvedLoadStep): number 
     if (observedNext != null) return observedNext;
 
     const rawNext = current + resolved.step;
-    if (resolved.isPoundStack || isPoundStackStep(resolved.step)) {
-        return snapPoundLoad(rawNext);
+    if (resolved.isDecimalCableStack || isDecimalCableStep(resolved.step)) {
+        return snapDecimalCablePlate(rawNext);
     }
     return round2(rawNext);
 }
@@ -401,8 +403,8 @@ export function stepDownLoad(current: number, resolved: ResolvedLoadStep): numbe
 
     const rawPrev = current - resolved.step;
     if (rawPrev <= 0) return null;
-    if (resolved.isPoundStack || isPoundStackStep(resolved.step)) {
-        const snapped = snapPoundLoad(rawPrev);
+    if (resolved.isDecimalCableStack || isDecimalCableStep(resolved.step)) {
+        const snapped = snapDecimalCablePlate(rawPrev);
         return snapped < current - 0.01 ? snapped : round1(rawPrev);
     }
     return round2(rawPrev);
@@ -424,8 +426,8 @@ export function deloadLoad(current: number, resolved: ResolvedLoadStep): number 
     const stepsDown = Math.max(1, Math.round((current * 0.12) / resolved.step));
     const rawCandidate = current - stepsDown * resolved.step;
     if (rawCandidate <= 0) return current;
-    if (resolved.isPoundStack || isPoundStackStep(resolved.step)) {
-        const snapped = snapPoundLoad(rawCandidate);
+    if (resolved.isDecimalCableStack || isDecimalCableStep(resolved.step)) {
+        const snapped = snapDecimalCablePlate(rawCandidate);
         return snapped < current - 0.01 ? snapped : round1(rawCandidate);
     }
     return round2(rawCandidate);

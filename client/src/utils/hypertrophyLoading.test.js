@@ -170,17 +170,17 @@ describe('Hypertrophy Loading V2: equipamiento real y paridad cliente/servidor',
         expect(res.reps).toBeGreaterThanOrEqual(10);
     });
 
-    it('detecta poleas en libras (5 lb = 2.27 kg) y ajusta a placas observadas reales sin pesos fantasma', () => {
+    it('detecta placas decimales de polea en kg (2.3, 4.5, 6.8, 9.1, 11.3, 13.6...) y ajusta a placas observadas', () => {
         const sessions = [
             { date: daysAgo(55), sets: [s(13.6, 8, 0), s(13.6, 8, 0)] },
             { date: daysAgo(62), sets: [s(15.9, 8, 0), s(13.6, 9, 1)] },
             { date: daysAgo(69), sets: [s(11.3, 10, 1), s(11.3, 9, 0)] },
         ];
         const step = clientStep({ exerciseName: 'Curl bayesian (polea)', sessions, currentWeight: 13.6 });
-        expect(step.step).toBe(2.27);
+        expect(step.step).toBe(2.3);
         expect(step.source).toBe('history-inferred');
 
-        // Al regresar tras pausa larga baja exactamente a la placa real 11.3 kg (25 lb), nunca a 8.6 kg
+        // Al regresar tras pausa larga baja exactamente a la placa real 11.3 kg, nunca a 8.6 kg
         const res = clientInter(sessions, '8-10', { exerciseName: 'Curl bayesian (polea)', now: NOW });
         expect(res.weight).toBe(11.3);
         expect(res.reps).toBe(8);

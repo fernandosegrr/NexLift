@@ -1509,11 +1509,7 @@ function WorkoutPage() {
                             <span>
                                 {resolvedLoadStep.source === 'available-loads'
                                     ? `Placas (${resolvedLoadStep.availableLoads.length})`
-                                    : Math.abs(resolvedLoadStep.step - 2.27) < 0.05
-                                        ? '±2.3 kg (5 lb)'
-                                        : Math.abs(resolvedLoadStep.step - 4.54) < 0.05
-                                            ? '±4.5 kg (10 lb)'
-                                            : `±${resolvedLoadStep.step} kg`}
+                                    : `±${resolvedLoadStep.step} kg`}
                             </span>
                         </button>
                     )}

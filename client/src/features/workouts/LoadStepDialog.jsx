@@ -4,10 +4,10 @@ import { Portal } from '../../components/ui/Portal';
 
 const PRESETS = [
     { step: 2, label: '2 kg', hint: 'Mancuernas' },
-    { step: 2.27, label: '2.3 kg', hint: 'Polea (5 lb)' },
+    { step: 2.5, label: '2.5 kg', hint: 'Polea chica' },
     { step: 4, label: '4 kg', hint: 'Máquina' },
     { step: 5, label: '5 kg', hint: 'Barra (2.5×2)' },
-    { step: 7, label: '7 kg', hint: 'Polea grande' },
+    { step: 7, label: '7 kg', hint: 'Polea / máq.' },
     { step: 10, label: '10 kg', hint: 'Prensa / hack' },
 ];
 
