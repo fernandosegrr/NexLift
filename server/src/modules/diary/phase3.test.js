@@ -9,14 +9,16 @@ const code = '7501234500005';
 const item = { name: 'Tostadas de maíz', quantity: 35, unit: 'g', manual: { source: 'label', barcode: code,
     baseGrams: 100, kcal: 400, protein: 9, carbs: 71, fat: 9 } };
 
-test('estimate by age on CDMX civil day, with an independent adult reference', () => {
+test('estimate by age on CDMX civil day, with adult 19+ and adolescent 14-18 DRI references', () => {
     const birth = new Date('2007-12-01T12:00:00.000Z');
     assert.equal(ageOn(birth, '2026-11-30'), 18);
     assert.equal(ageOn(birth, '2026-12-01'), 19);
     assert.equal(mondayOf('2026-01-01'), '2025-12-29');
     const configuration = { equation: 'male', level: 'low', heightCm: 175 };
     assert.equal(referenceKcal(28, 78, configuration), 2896);
-    assert.equal(referenceKcal(18, 78, configuration), null);
+    // Adolescentes 14-18 usan DRI NASEM 2023 con costo de crecimiento (+20 kcal)
+    assert.equal(referenceKcal(18, 78, configuration), 3196);
+    assert.equal(referenceKcal(13, 78, configuration), null);
     assert.equal(referenceKcal(null, 78, configuration), null);
     assert.equal(referenceKcal(28, null, configuration), null);
 });
@@ -25,11 +27,14 @@ test('sessions without measurements remain unestimated and use age-specific METs
     assert.equal(sessionEnergy('strength', [{ durationMin: 30 }], 35, 75), 138);
     assert.equal(sessionEnergy('strength', [{ durationMin: 60 }], 35, 75), 276);
     assert.equal(sessionEnergy('strength', [{ durationMin: 30 }], 65, 75), 131);
-    assert.equal(sessionEnergy('strength', [{ durationMin: 30 }], 17, 75), null);
+    assert.equal(sessionEnergy('strength', [{ durationMin: 30 }], 17, 75), 138);
+    assert.equal(sessionEnergy('strength', [{ durationMin: 30 }], 13, 75), null);
     assert.equal(sessionEnergy('strength', [{ durationMin: null }], 35, 75), null);
     assert.equal(sessionEnergy('otro', [{ durationMin: 20 }], 35, 75), null);
     assert.equal(sessionEnergy('caminadora', [{ durationMin: 20, speed: 4.8, incline: null }], 35, 75), null);
     assert.equal(sessionEnergy('caminadora', [{ durationMin: 20, speed: 4.8, incline: 0 }], 35, 75), 100);
+    // Caminata 1 km en 15 min (4 km/h) para 80 kg
+    assert.equal(sessionEnergy('caminata', [{ durationMin: 15, speed: 4, incline: 0 }], 17, 80), 61);
 });
 
 test('barcode validates checksums, supplies complete values from a mock or sends user to the label', async () => {

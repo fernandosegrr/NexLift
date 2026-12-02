@@ -33,6 +33,8 @@ export function buildRoutes(services) {
         ['/api/backup/export', 12], ['/api/push/subscribe', 30], ['/api/push/test-creatine', 6],
         ['/api/ai-routine/setup', 12], ['/api/ai-routine/reshuffle/:routineDayId', 12], ['/api/body', 60], ['/api/body/log', 60],
         ['/api/diary/:date/photo-analysis', 12], ['/api/diary/:date/barcode', 45],
+        ['/api/diary/:date/energy-estimate', 20], ['/api/diary/:date/activity/workout-research', 20],
+        ['/api/diary/:date/activity/walk', 45], ['/api/diary/:date/activity/strength-burn', 45],
     ]);
     for (const route of routes) {
         if (route.domain === 'auth') {

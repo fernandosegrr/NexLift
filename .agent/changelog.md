@@ -3,7 +3,24 @@
 > Historial completo de versiones, movido desde `context.md` (8 Jul 2026) para mantener el contexto principal en un tamaño legible de una sola pasada.
 > Las reglas vivas del proyecto están en `.agent/context.md` — este archivo es solo historia.
 
-### v3.0.0 (17 Octubre 2026) - **Current**
+### v4.2.0 (2 Diciembre 2026) - **Current**
+**FEATURE — Diario inteligente: cuestionario animado de calorías con IA, investigación de gasto por repetición según peso y registro de caminatas (km + min).**
+
+*   **FEATURE — Cuestionario animado de estimación calórica (`CalorieWizard.jsx` + `wizard.css`):**
+    - Detección automática al volver a entrar a `/diary` para usuarios con historial previo de alimentos y sin meta configurada (con opción de cerrar sin bloquear y CTA persistente en Resumen y Preferencias).
+    - Prellenado inteligente desde la cuenta: último peso y % grasa de `BodyLog`, estatura inferida por IMC, edad de `User.birthDate` y días/semana de la rutina activa.
+    - Motor fisiológico (`server/src/modules/diary/energyEngine.js`) con Mifflin-St Jeor, Katch-McArdle y NASEM DRI 2023 para adultos (19+) y adolescentes (14–18 años, con tope seguro de déficit y pisos metabólicos), más capa IA opcional (`energyProvider.js`, OpenAI JSON Schema con clamping de seguridad y fallback determinista).
+    - Persistencia cero-migración en `DiaryPreferences.energyProfile` (JSONB), 100% retrocompatible con backup v9 y preflight v4.
+*   **FEATURE — Balance dinámico en Resumen del Diario:**
+    - Indicador inmediato de estado (`Te quedan X kcal` / `En tu meta diaria` / `Te pasaste por X kcal`), barra de progreso por color y desglose `Meta base + Actividad hoy = Meta de hoy` (sin doble conteo respecto a días de descanso).
+*   **FEATURE — Investigación de calorías por repetición en entrenamiento (`WorkoutBurnSheet`):**
+    - Clasificación biomecánica en 4 niveles (compuesto pierna, compuesto torso, máquina tren inferior, aislamiento) usando trabajo mecánico (peso + fracción corporal + ROM), tiempo bajo tensión, intensidad (`10 - RIR`) y recuperación/EPOC para calcular `kcal/rep` y total por ejercicio desde `WorkoutLog` + `SetLog`.
+    - Botón **Analizar con IA** (`POST /api/diary/:date/activity/workout-research`), edición manual de kcal y aplicación en 1 toque al presupuesto diario (`PUT /api/diary/:date/activity/strength-burn`, persistido en `CardioSession` `activity: 'strength_burn'` excluido del conteo de sesiones en tendencias).
+*   **FEATURE — Registro de caminatas en Pasos (`WalkStepsSheet` + `energyHelpers.ts` en TypeScript):**
+    - Permite registrar distancia (`km` o `m`) y duración (ej. *1 km en 15 min*) con vista previa en vivo de velocidad, ritmo, pasos estimados y calorías ACSM (`POST /api/diary/:date/activity/walk` y `DELETE /api/diary/:date/activity/cardio/:id`), sumando a `DiaryDay.steps` y al gasto activo del día.
+    - Nuevo módulo TypeScript tipado `client/src/features/diary/energyHelpers.ts` siguiendo la migración gradual JS → TS.
+
+### v3.0.0 (17 Octubre 2026)
 **MAJOR RELEASE — Creatina escalonada, Daily Check-in de hábitos, endpoints agrupados de ultra-bajo roundtrip, importación web de backups y auditoría camino caliente.**
 
 *   **FEATURE — Recordatorios escalonados de Creatina (Web Push CDMX):**

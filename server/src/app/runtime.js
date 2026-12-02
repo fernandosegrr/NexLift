@@ -43,7 +43,7 @@ export function createRuntime({ prisma, config, providers }) {
         timer.unref?.(); intervals.push(timer);
     };
     return {
-        services: { ...common, coach, webSessions, diaryPhotoProvider: providers.diaryPhotoProvider, diaryProductProvider: providers.diaryProductProvider, ...photos, ...notifications, ...backups, ...ai, ...training, ...createWorkoutService({ ...common, ...notifications }),
+        services: { ...common, coach, webSessions, diaryPhotoProvider: providers.diaryPhotoProvider, diaryProductProvider: providers.diaryProductProvider, diaryEnergyProvider: providers.diaryEnergyProvider, diaryWorkoutBurnProvider: providers.diaryWorkoutBurnProvider, ...photos, ...notifications, ...backups, ...ai, ...training, ...createWorkoutService({ ...common, ...notifications }),
             deduplicateExercises: providers.deduplicateExercises },
         prisma, config,
         isClosing: () => closing,

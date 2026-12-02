@@ -65,6 +65,13 @@ muestra la semana de ingesta, sesiones y peso. Registrar incluye código de
 barras, captura por etiqueta, listas, recetas, comidas frecuentes y dictado
 editable. [Configuración, referencias y verificación de la Fase 3](docs/DIARIO-ACTIVIDAD.md).
 
+### Estimación calórica con IA, gasto por repetición y caminatas
+
+- **Cuestionario animado de estimación diaria (`CalorieWizard`):** Al volver a entrar a Diario con registros previos y sin meta configurada (o desde **Calcular/Recalcular IA**), guía al usuario en 5 pasos animados prellenados con su peso de Cuerpo, edad del perfil, % grasa y días de su rutina activa. Combina ecuaciones fisiológicas (Mifflin-St Jeor, Katch-McArdle y NASEM DRI 2023 para adultos 19+ y adolescentes 14–18 con guardas seguras) con refinamiento opcional por OpenAI (`gpt-4o-mini`, fallback 100% determinista si falta `OPENAI_API_KEY`).
+- **Balance diario claro ("¿entro o me pasé?"):** El resumen muestra en tiempo real si te quedan calorías, estás dentro de tu meta diaria o te pasaste, con barra de progreso codificada por estado y desglose `Meta base + Actividad hoy = Meta de hoy`.
+- **Investigación de calorías por repetición según peso:** Analiza las series de fuerza registradas hoy (`WorkoutLog` + `SetLog`) por biomecánica del ejercicio, peso levantado, recorrido, RIR/RPE y recuperación/EPOC (`kcal/rep` y total por ejercicio), con botón **Analizar con IA**, edición manual opcional y aplicación en un toque a la meta del día.
+- **Registro de caminatas desde Pasos:** Permite registrar distancia (`km` o `m`) y duración (ej. *1 km en 15 min*), calculando velocidad, ritmo, pasos estimados y calorías con la ecuación metabólica ACSM (`client/src/features/diary/energyHelpers.ts` en TypeScript), sumando automáticamente a pasos del día y a la actividad diaria.
+
 El catálogo inicial usa datos por 100 g del Canadian Nutrient File, Health
 Canada, 2015. NexLift traduce los nombres y usa el catálogo como referencia
 independiente, sin garantía ni afiliación con Health Canada.

@@ -176,6 +176,10 @@ Petición (Importar / Rutina IA)
 - **Deduplicación Semántica (`exerciseAgent.js`):** Al importar rutinas, el LLM clasifica nombres similares contra el catálogo existente en una sola llamada JSON mode (`gpt-4o-mini`). Si falla, recurre a `canonicalExerciseKey`.
 - **Asistente de Rutina Diaria (`aiRoutineAgent.js`):** El modelo selecciona entre 3 y 6 ejercicios para la sesión de hoy basándose en el objetivo y el equipamiento.
   - **Restricción de Lista Cerrada:** El LLM **únicamente** puede elegir índices de una lista estructurada proporcionada en el prompt. No tiene permitido inventar nombres en texto libre, protegiendo la continuidad del historial en Smart Loading.
+- **Estimación Calórica y Gasto Biomecánico en Diario (`server/src/modules/diary/energyEngine.js` + `energyProvider.js`):**
+  - Calcula TMB (Mifflin-St Jeor + Katch-McArdle) y referencia NASEM DRI 2023 (adultos 19+ y adolescentes 14–18 con pisos de seguridad), más investigación por repetición según ejercicio, peso y RIR/RPE y caminatas por ecuación ACSM.
+  - Si `OPENAI_API_KEY` está configurada (y no en `NODE_ENV=test`), OpenAI afina las estimaciones dentro de márgenes fisiológicos estrictos (±10% en meta diaria, ±35% en gasto por ejercicio) y redacta explicaciones en `es-MX`; sin clave o ante fallo, el motor determinista entrega resultados completos.
+  - En el cliente, los cálculos de vista previa en tiempo real de caminatas, pasos y estado del presupuesto diario viven en TypeScript tipado (`client/src/features/diary/energyHelpers.ts`), alineados con la migración gradual JS → TS.
 
 ---
 

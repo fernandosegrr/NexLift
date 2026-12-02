@@ -101,7 +101,7 @@ export async function verifyPhase3({ origin, db, date, user, other, token, visit
     await db.workoutLog.deleteMany({ where: { exerciseId: 'visual-press', date: { gte: mexicoCityDayBounds(anchor(mon)).start, lt: mexicoCityDayBounds(anchor(sun)).end } } });
     const physical = new Date(+mexicoCityDayBounds(anchor(date)).end - 20 * 60000); // Late local night, next UTC date.
     await db.user.update({ where: { id: user.id }, data: { birthDate: anchor('1996-02-24') } });
-    await db.user.update({ where: { id: other.id }, data: { birthDate: anchor('2010-01-15') } });
+    await db.user.update({ where: { id: other.id }, data: { birthDate: anchor('2015-01-15') } });
     await db.bodyLog.createMany({ data: [
         { userId: user.id, weight: 78.4, date: anchor(mon) }, { userId: user.id, weight: 78.0, date: anchor(thu) },
         { userId: user.id, weight: 77.8, date: anchor(sat) }, { userId: user.id, weight: 77.9, date: anchor(date) },

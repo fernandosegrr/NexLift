@@ -499,3 +499,41 @@ Healthcheck de disponibilidad del servidor, conexión a base de datos y estado d
     }
   }
   ```
+
+---
+
+## 12. Diario Nutricional, Estimación Calórica IA y Actividad (`/api/diary`)
+
+> Todos los endpoints requieren JWT (`Authorization: Bearer <token>`), usan día civil `YYYY-MM-DD` en `America/Mexico_City` y no exigen migraciones destructivas sobre la baseline actual.
+
+### `GET /api/diary/:date`
+Devuelve el estado consolidado del día (`day`, `preferences`, `activity`, `profileContext`, `week`):
+- `activity.workoutBurn`: investigación biomecánica automática por repetición y peso de los `WorkoutLog` del día, fusionada con cualquier gasto guardado/confirmado (`strength_burn`).
+- `activity.burnedToday`: totales quemados del día (`strengthKcal`, `walkKcal`, `cardioKcal`, `totalKcal`, `includeInBudget`).
+- `activity.budget`: presupuesto calórico dinámico (`baseTargetKcal`, `activityBonusKcal`, `adjustedTargetKcal`, `consumedKcal`, `remainingKcal`, `status: 'no_goal' | 'empty' | 'under' | 'on_target' | 'over'`, `exceededByKcal`).
+- `profileContext`: contexto prellenado para el cuestionario (`latestWeightKg`, `latestBodyFatPct`, `inferredHeightCm`, `age`, `routineTrainingDays`, `hasDiaryHistory`).
+
+### `POST /api/diary/:date/energy-estimate`
+Calcula la estimación diaria de calorías y macros a partir del cuestionario de 5 pasos.
+- **Rate Limit:** 20 peticiones por ventana (por cuenta y origen).
+- **Body:** `{ equation, age, weightKg, heightCm, bodyFatPct?, level, goal, pace?, trainingDaysPerWeek, sessionMinutes?, extraCardio?, sleepHours?, notes?, includeActivityInTarget? }`
+- **Motor:** Mifflin-St Jeor + Katch-McArdle + NASEM DRI 2023 (14–18 y 19+), con refinamiento opcional por OpenAI (`NEXLIFT_DIARY_ENERGY_MODEL`, acotado a ±10% y respetando pisos seguros especialmente en `<19`). Fallback determinista completo sin `OPENAI_API_KEY`.
+- **Respuesta (200 OK):** `{ estimate: { source, bmr, driReferenceKcal, neatTdee, baseTargetKcal, targetKcal, trainingDayTargetKcal, proteinG, carbsG, fatG, deltaKcal, isYouthGuidance, summary, tips }, survey }`.
+
+### `PUT /api/diary/:date/preferences`
+Persiste `cupMl`, `sections`, metas (`kcal`, `protein`, `carbs`, `fat`) y `energyProfile` (JSONB compatible con formato legacy y con el snapshot completo del cuestionario/estimación + `onboardingCompleted` + `includeActivityInTarget`).
+
+### `POST /api/diary/:date/activity/workout-research`
+Ejecuta investigación biomecánica + IA opcional sobre todos los `WorkoutLog`/`SetLog` de la fecha para detallar `kcalPerRep`, `totalKcal` y `biomechanicsNote` por ejercicio (acotado a ±35% del cálculo biomecánico base).
+- **Rate Limit:** 20 peticiones por ventana.
+
+### `PUT /api/diary/:date/activity/strength-burn`
+Guarda, ajusta o elimina (`calories: null`) las calorías quemadas de fuerza del día (`CardioSession` interna `activity: 'strength_burn'`) y define si se suman al presupuesto calórico (`appliedToBudget`).
+
+### `POST /api/diary/:date/activity/walk`
+Registra una caminata por distancia y tiempo (ej. `{ "distanceKm": 1, "durationMin": 15, "inclinePct": 0, "addToSteps": true }`).
+- Calcula velocidad (`km/h`), ritmo (`min/km`), pasos estimados (zancada por estatura y ritmo) y calorías ACSM.
+- Persiste `CardioSession` (`activity: 'caminata'`) + `CardioSegment` y opcionalmente suma los pasos estimados a `DiaryDay.steps`.
+
+### `DELETE /api/diary/:date/activity/cardio/:id?subtractSteps=true`
+Elimina una caminata registrada (`activity: 'caminata'`) y opcionalmente descuenta sus pasos estimados de `DiaryDay.steps`.

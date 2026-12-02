@@ -1,7 +1,7 @@
 # NexLift - Documentación Completa del Proyecto
 
 > **Documentación exhaustiva para IAs y desarrolladores que trabajen en este proyecto.**
-> **Versión:** 3.0.0 | **Última actualización:** 17 Octubre 2026
+> **Versión:** 4.2.0 | **Última actualización:** 2 Diciembre 2026
 > **Historial de versiones:** [`changelog.md`](changelog.md) | **Schema:** `server/prisma/schema.prisma`
 > **Checklist camino caliente:** [`checklist-cero-bugs.md`](checklist-cero-bugs.md)
 
@@ -215,6 +215,13 @@ Creación de metas de fuerza (peso × repeticiones). Agrupa ejercicios por clave
 - **Login:** Email/username + contraseña. Retorna JWT de 365 días persistido en `localStorage`. Rate limiting por IP.
 - **Register:** Nombre, email, username, contraseña (mínimo 8 caracteres validada en servidor) y pregunta de seguridad obligatoria.
 - **ForgotPassword:** Recuperación sin necesidad de servidor SMTP externo. Solicita username, consulta la pregunta de seguridad registrada y valida la respuesta con hash bcrypt. Rate limiting doble: por IP y por cuenta objetivo (máximo 5 intentos cada 30 min).
+
+### 15. Diario Nutricional y Gasto Activo (`Diary.jsx`, `CalorieWizard.jsx`, `ActivitySection.jsx`, `energyHelpers.ts`)
+**Ruta:** `/diary`
+- **Cuestionario animado de estimación diaria (`CalorieWizard.jsx`):** Si el usuario vuelve a entrar con historial de registros en Diario y aún no ha configurado su meta calórica, el cuestionario de 5 pasos se dispara automáticamente con prellenado desde `BodyLog`, `User.birthDate` y la rutina activa. Usa Mifflin-St Jeor + Katch-McArdle + NASEM DRI 2023 (adultos 19+ y adolescentes 14–18 con guardas seguras) y refinamiento opcional OpenAI (`energyProvider.js`, fallback determinista completo).
+- **Balance dinámico de calorías:** Muestra en tiempo real si el usuario está en rango, cuántas calorías le quedan o por cuánto se pasó, sumando opcionalmente el gasto activo del día (`Meta base + Entreno + Caminatas = Meta de hoy`).
+- **Investigación biomecánica por repetición (`WorkoutBurnSheet`):** Calcula `kcal/rep` y gasto total por ejercicio a partir de `WorkoutLog` + `SetLog` (peso levantado, recorrido, RIR/RPE y EPOC), permite refinar con IA, editar manualmente y sumar al presupuesto diario (`PUT /api/diary/:date/activity/strength-burn`).
+- **Caminatas y Pasos (`WalkStepsSheet` + `energyHelpers.ts`):** Registro de caminatas por distancia y tiempo (ej. *1 km en 15 min*), estimación de velocidad, ritmo, pasos y calorías ACSM (`POST /api/diary/:date/activity/walk`), sumando tanto a `DiaryDay.steps` como a la actividad del día.
 
 ---
 

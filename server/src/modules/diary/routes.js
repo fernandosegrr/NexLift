@@ -2,10 +2,21 @@ import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { shiftTrainingCivilDate } from '../../generated/training.cjs';
 import { readCheckin, withCheckinLock, writeCheckin } from '../bodyTracking/checkin.js';
-import { DiaryError, diaryDate, diaryDay, diaryEntry, diaryPreferences, grams, sections } from './validation.js';
+import { DiaryError, diaryDate, diaryDay, diaryEntry, diaryPreferences, energySurvey, grams, sections, strengthBurnInput, walkActivity } from './validation.js';
 import { analyzeDiaryPhoto } from './photoAnalysis.js';
 import { diaryNutrition, loadCatalogMap, mealDraft, mealSnapshots } from './meal.js';
-import { diaryActivity, diaryTrends, mondayOf, updateDuration } from './activity.js';
+import {
+    createWalkSession,
+    deleteWalkSession,
+    diaryActivity,
+    diaryTrends,
+    estimateEnergyWithAi,
+    mondayOf,
+    readUserProfileContext,
+    researchStrengthWorkout,
+    saveStrengthBurn,
+    updateDuration,
+} from './activity.js';
 import { lookupProduct } from './products.js';
 import { snapshotTemplate, templateDetails } from './templates.js';
 import { getCatalogFoodByKey, resolveScannerMatches, searchFoodCatalog } from './catalog/search.js';
@@ -33,11 +44,23 @@ async function readDiary(db, userId, date) {
     const { waterMl, steps, notes, supplements, closed } = day ?? emptyDay;
     const { cupMl, kcal, protein, carbs, fat, sections: visible } = preferences ?? defaultPreferences;
     const confirmed = day?.entries ?? [];
+    const nutrition = diaryNutrition(confirmed);
     const energyProfile = preferences?.energyProfile ?? null;
+    const [activity, profileContext] = await Promise.all([
+        diaryActivity(db, userId, date, energyProfile, {
+            goalKcal: kcal,
+            consumedKcal: nutrition.kcal,
+            hasEntries: confirmed.length > 0,
+            steps,
+        }),
+        readUserProfileContext(db, userId, date, energyProfile),
+    ]);
     return {
-        date, day: { waterMl, steps, notes, supplements, closed, entries: confirmed, nutrition: diaryNutrition(confirmed), creatineTaken: checkin.creatineTaken },
+        date,
+        day: { waterMl, steps, notes, supplements, closed, entries: confirmed, nutrition, creatineTaken: checkin.creatineTaken },
         preferences: { cupMl, kcal, protein, carbs, fat, sections: visible, energyProfile },
-        activity: await diaryActivity(db, userId, date, energyProfile),
+        activity,
+        profileContext,
         week: week.map(row => ({ date: row.date, closed: row.closed, entries: row._count.entries })),
     };
 }
@@ -79,7 +102,7 @@ async function saveEntries(db, userId, date, day, { requestId, hashInput, count,
     await db.diaryEntryReceipt.create({ data: { id, userId, hash } });
 }
 
-export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider, diaryProductProvider, console }) {
+export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider, diaryProductProvider, diaryEnergyProvider, diaryWorkoutBurnProvider, console }) {
     const handle = action => async (req, res) => {
         try {
             res.json(await action(req, req.userId, diaryDate(req.params.date)));
@@ -135,6 +158,34 @@ export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider
 
     app.get('/api/diary/:date/trends', authMiddleware, handle((_req, userId, date) =>
         prisma.$transaction(db => diaryTrends(db, userId, date), { isolationLevel: 'RepeatableRead' })));
+
+    app.post('/api/diary/:date/energy-estimate', authMiddleware, handle(async (req, userId, date) => {
+        const survey = energySurvey(req.body);
+        const estimate = await estimateEnergyWithAi(prisma, userId, date, survey, diaryEnergyProvider);
+        return { estimate, survey };
+    }));
+
+    app.post('/api/diary/:date/activity/workout-research', authMiddleware, handle(async (_req, userId, date) => {
+        const prefs = await prisma.diaryPreferences.findUnique({ where: { userId }, select: { energyProfile: true } });
+        return researchStrengthWorkout(prisma, userId, date, prefs?.energyProfile ?? null, diaryWorkoutBurnProvider);
+    }));
+
+    app.put('/api/diary/:date/activity/strength-burn', authMiddleware, write(async (db, req, userId, date, day) => {
+        editable(day);
+        await saveStrengthBurn(db, userId, date, strengthBurnInput(req.body));
+    }));
+
+    app.post('/api/diary/:date/activity/walk', authMiddleware, write(async (db, req, userId, date, day) => {
+        editable(day);
+        const prefs = await db.diaryPreferences.findUnique({ where: { userId }, select: { energyProfile: true } });
+        await createWalkSession(db, userId, date, walkActivity(req.body), prefs?.energyProfile ?? null);
+    }));
+
+    app.delete('/api/diary/:date/activity/cardio/:id', authMiddleware, write(async (db, req, userId, date, day) => {
+        editable(day);
+        const subtractSteps = req.query?.subtractSteps !== 'false';
+        await deleteWalkSession(db, userId, date, req.params.id, { subtractSteps });
+    }));
 
     app.put('/api/diary/:date/activity/:type/:id', authMiddleware, write((db, req, userId, date) =>
         updateDuration(db, userId, date, req.params.type, req.params.id, req.body)));

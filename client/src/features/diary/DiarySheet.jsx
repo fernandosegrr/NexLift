@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, Barcode, BookOpen, CalendarDays, Camera, ChevronRight, Images, ListPlus, Mic, PencilLine, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Barcode, BookOpen, CalendarDays, Camera, ChevronRight, Images, ListPlus, Mic, PencilLine, Search, Sparkles, Trash2 } from 'lucide-react';
 import { api } from '../../services/api';
 import { DiarySheet } from './DiaryDialog';
 import { amount, formatBasisUnit, formatEntryMetric, isNutrientMissing, mealGroups, metrics, preparationFilters, sectionLabels, sourceLabels } from './diaryData';
@@ -416,7 +416,7 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
     );
 }
 
-export function DiaryPreferenceSheet({ preferences, activity, busy, onClose, onWrite }) {
+export function DiaryPreferenceSheet({ preferences, activity, busy, onClose, onWrite, onOpenWizard }) {
     const [draft, setDraft] = useState(preferences);
     const [error, setError] = useState('');
     const field = (key, value) => setDraft(previous => ({ ...previous, [key]: value }));
@@ -434,6 +434,20 @@ export function DiaryPreferenceSheet({ preferences, activity, busy, onClose, onW
         <DiarySheet title="Personalizar diario" busy={busy} onClose={onClose}>
             <form className="diary-form" onSubmit={save}>
                 <fieldset disabled={busy} className="diary-form">
+                    {!activity?.informationOnly && onOpenWizard && (
+                        <button
+                            type="button"
+                            className="diary-resume-pill"
+                            onClick={() => { onClose(); onOpenWizard(); }}
+                        >
+                            <Sparkles size={18} aria-hidden />
+                            <span>
+                                <strong>{preferences?.energyProfile?.onboardingCompleted ? 'Recalcular calorías con IA' : 'Cuestionario de calorías con IA'}</strong>
+                                <small>Calcula tu meta diaria y macros en 5 pasos</small>
+                            </span>
+                            <ChevronRight size={17} aria-hidden />
+                        </button>
+                    )}
                     <label>Tamaño del vaso (ml)<input type="number" inputMode="numeric" min="50" max="2000" required value={draft.cupMl} onChange={e => field('cupMl', e.target.value)} /></label>
                     {!activity?.informationOnly && <div className="diary-form">
                         <strong>Metas opcionales</strong>
@@ -451,7 +465,7 @@ export function DiaryPreferenceSheet({ preferences, activity, busy, onClose, onW
                                 Calcular gasto diario de referencia
                             </label>
                             {draft.energyProfile && <>
-                                <p className="diary-photo-hint">Estimación para adultos con estatura, fecha de nacimiento en tu perfil y un peso registrado en Cuerpo. Elige tu actividad habitual. Tu meta se configura por separado.</p>
+                                <p className="diary-photo-hint">Estimación con estatura, edad y tu peso en Cuerpo. También puedes usar el cuestionario con IA arriba.</p>
                                 <div className="diary-fields-grid">
                                     <label>Estatura (cm)<input type="number" inputMode="decimal" min="80" max="250" step="any" required
                                         value={draft.energyProfile.heightCm} onChange={event => field('energyProfile', { ...draft.energyProfile, heightCm: event.target.value })} /></label>
@@ -462,6 +476,14 @@ export function DiaryPreferenceSheet({ preferences, activity, busy, onClose, onW
                                 <label>Actividad habitual<select value={draft.energyProfile.level} onChange={event => field('energyProfile', { ...draft.energyProfile, level: event.target.value })}>
                                     <option value="inactive">Inactiva</option><option value="low">Poco activa</option><option value="active">Activa</option><option value="very">Muy activa</option>
                                 </select></label>
+                                <label className="diary-check">
+                                    <input
+                                        type="checkbox"
+                                        checked={draft.energyProfile.includeActivityInTarget === true}
+                                        onChange={event => field('energyProfile', { ...draft.energyProfile, includeActivityInTarget: event.target.checked })}
+                                    />
+                                    Sumar entrenamiento y caminatas a mi meta diaria
+                                </label>
                             </>}
                         </div>}
                     <div className="diary-form">
