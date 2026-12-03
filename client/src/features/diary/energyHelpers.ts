@@ -33,6 +33,25 @@ export interface StepsContext {
 }
 
 export type CalorieBudgetStatus = 'no_goal' | 'empty' | 'under' | 'on_target' | 'over';
+export type MealId = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
+
+export function defaultMealForTime(now: Date = new Date()): MealId {
+    let hour = now.getHours();
+    try {
+        const parts = new Intl.DateTimeFormat('en-US', {
+            hour: '2-digit',
+            hour12: false,
+            timeZone: 'America/Mexico_City',
+        }).formatToParts(now);
+        const raw = Number(parts.find(part => part.type === 'hour')?.value);
+        if (Number.isFinite(raw)) hour = raw % 24;
+    } catch {
+        // Fallback a hora local del dispositivo
+    }
+    if (hour >= 5 && hour < 12) return 'breakfast';
+    if (hour >= 12 && hour < 18) return 'lunch';
+    return 'dinner';
+}
 
 export interface CalorieBudgetSummary {
     baseTargetKcal: number | null;

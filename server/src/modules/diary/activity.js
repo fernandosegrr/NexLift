@@ -323,9 +323,11 @@ export async function diaryActivity(db, userId, date, profile, options = {}) {
     const savedBurnRow = strengthBurnRows[0] ?? null;
     const savedBurnMeta = savedBurnRow ? parseJsonNote(savedBurnRow.note) : null;
 
-    // Combinar notas de IA guardadas con los ejercicios actuales si existen
+    // Combinar notas guardadas solo si provienen de investigación IA; si el guardado previo fue
+    // biomecánico determinista, mostrar siempre el cálculo actualizado y avisar si cambió.
+    const savedIsAi = savedBurnMeta?.source === 'ai';
     const savedPerExerciseMap = new Map(
-        Array.isArray(savedBurnMeta?.perExercise)
+        savedIsAi && Array.isArray(savedBurnMeta?.perExercise)
             ? savedBurnMeta.perExercise.map(item => [item.workoutLogId, item])
             : [],
     );
@@ -337,18 +339,24 @@ export async function diaryActivity(db, userId, date, profile, options = {}) {
             kcalPerRep: saved.kcalPerRep,
             totalKcal: saved.totalKcal,
             biomechanicsNote: saved.biomechanicsNote || ex.biomechanicsNote,
-            source: savedBurnMeta?.source || 'ai',
+            source: 'ai',
         };
     });
 
     const savedCalories = savedBurnRow?.calories != null ? Math.round(savedBurnRow.calories) : null;
     const strengthApplied = savedCalories != null && savedBurnMeta?.appliedToBudget !== false;
+    const isOutdated = savedCalories != null
+        && savedBurnMeta?.source === 'biomechanical'
+        && autoWorkoutBurn.exercisesCount > 0
+        && Math.abs(autoWorkoutBurn.totalKcal - savedCalories) >= 5;
     const workoutBurn = {
         ...autoWorkoutBurn,
         exercises: mergedExercises,
-        source: savedBurnMeta?.source || autoWorkoutBurn.source,
-        summary: savedBurnMeta?.summary || autoWorkoutBurn.summary,
+        source: savedIsAi ? 'ai' : (savedBurnMeta?.source === 'manual' ? 'manual' : autoWorkoutBurn.source),
+        summary: savedIsAi && savedBurnMeta?.summary ? savedBurnMeta.summary : autoWorkoutBurn.summary,
         savedCalories,
+        autoTotalKcal: autoWorkoutBurn.totalKcal,
+        isOutdated,
         appliedToBudget: strengthApplied,
         savedId: savedBurnRow?.id ?? null,
         effectiveKcal: savedCalories ?? autoWorkoutBurn.totalKcal,

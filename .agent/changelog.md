@@ -3,7 +3,24 @@
 > Historial completo de versiones, movido desde `context.md` (8 Jul 2026) para mantener el contexto principal en un tamaño legible de una sola pasada.
 > Las reglas vivas del proyecto están en `.agent/context.md` — este archivo es solo historia.
 
-### v4.2.0 (2 Diciembre 2026) - **Current**
+### v4.2.1 (2 Diciembre 2026) - **Current**
+**FIX — Pulido móvil iOS PWA, comida por hora en Diario, Liquid Glass inmediato en calendario y recalibración del gasto calórico de entrenamiento.**
+
+*   **FIX — Franja negra inferior en PWA iOS (`index.html`, `index.css`, `shell.css`, `Layout.jsx`):**
+    - `.app-shell` pasa a `position: fixed; inset: 0;` con override `height: 100lvh` en modo `standalone` (`@media (display-mode: standalone)` + `data-standalone="true"`), eliminando el recorte de ~62pt causado por `100dvh` con `black-translucent` + `viewport-fit=cover`.
+    - `.app-nav` anclada dentro de `.app-shell` con `--nav-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 6px))` y recuperación automática de `window.scrollTo(0, 0)` al cerrar el teclado o reanudar la app.
+*   **FIX — Comida por defecto según hora del día (`energyHelpers.ts`, `Diary.jsx`, `DiarySheet.jsx`):**
+    - El botón flotante `+ Registrar` usa `defaultMealForTime()` en horario de Ciudad de México (`05:00–11:59` Desayuno, `12:00–17:59` Comida, `18:00–04:59` Cena) en lugar de fijar siempre Desayuno.
+    - Nuevo selector rápido de 4 pastillas (`Desayuno` · `Comida` · `Cena` · `Colaciones`) en la pantalla inicial de `Registrar`, propagando la comida seleccionada a cámara, galería, catálogo, código de barras y dictado.
+*   **FIX — Calendario pegajoso con Liquid Glass inmediato (`Diary.jsx`, `diary.css`, `shell.css`):**
+    - Movido el `padding-top` del contenedor con scroll (`.app-main`) al wrapper interno (`.app-content`) en Diario y Entreno para eliminar el doble `safe-area-inset-top` en `position: sticky`.
+    - Estado `stuck` geométrico (`cardRect.top < calRect.bottom`) activa `.diary-calendar-glass` al primer píxel de scroll y elimina el fondo negro opaco `var(--bg-dark)`.
+*   **FIX — Recalibración biomecánica de calorías por entrenamiento (`energyEngine.js`, `activity.js`, `ActivitySection.jsx`, `energyProvider.js`):**
+    - Recalibrado contra calorimetría indirecta (Scott 2011, Robergs 2007, Benito 2016, Compendium 2024): trabajo mecánico concéntrico+excéntrico, vía anaeróbica, recuperación FC/VO2 entre series escalada por RIR, series de aproximación y EPOC.
+    - Corrección de `pull[\s-]?over` como compuesto de torso y detección automática de ejercicios unilaterales (`bayesian`, `unilateral`, `búlgara`, `zancada`, etc.) cuando se registran reps por lado.
+    - Los guardados previos biomecánicos obsoletos ya no sobrescriben el cálculo actualizado y muestran botón rápido `Actualizar a X kcal`.
+
+### v4.2.0 (2 Diciembre 2026)
 **FEATURE — Diario inteligente: cuestionario animado de calorías con IA, investigación de gasto por repetición según peso y registro de caminatas (km + min).**
 
 *   **FEATURE — Cuestionario animado de estimación calórica (`CalorieWizard.jsx` + `wizard.css`):**

@@ -141,7 +141,7 @@ export function ActivitySection({
                                         ? 'Calorías de entreno'
                                         : 'Cálculo biomecánico por rep'}
                             </span>
-                            <strong>≈ {amount(workoutBurn.effectiveKcal, true)} kcal</strong>
+                            <strong>≈ {amount(workoutBurn.isOutdated ? workoutBurn.totalKcal : workoutBurn.effectiveKcal, true)} kcal</strong>
                         </div>
                         {hasStrengthLogs ? (
                             <p className="diary-workout-burn-meta">
@@ -151,7 +151,7 @@ export function ActivitySection({
                             <p className="diary-workout-burn-meta">Calorías agregadas manualmente para tu entrenamiento de hoy.</p>
                         )}
                         <div className="diary-workout-burn-actions">
-                            {burnedToday?.strengthApplied ? (
+                            {burnedToday?.strengthApplied && !workoutBurn.isOutdated ? (
                                 <span className="diary-applied-pill">
                                     <Check size={14} aria-hidden /> Sumado ({amount(burnedToday.strengthKcal, true)} kcal)
                                 </span>
@@ -163,7 +163,9 @@ export function ActivitySection({
                                         disabled={busy}
                                         onClick={() => onQuickApplyWorkoutBurn(workoutBurn)}
                                     >
-                                        <Plus size={14} aria-hidden /> Agregar {amount(workoutBurn.totalKcal, true)} kcal
+                                        <Plus size={14} aria-hidden /> {workoutBurn.isOutdated
+                                            ? `Actualizar a ${amount(workoutBurn.totalKcal, true)} kcal`
+                                            : `Agregar ${amount(workoutBurn.totalKcal, true)} kcal`}
                                     </button>
                                 )
                             )}
@@ -557,7 +559,7 @@ export function WorkoutBurnSheet({ date, workoutBurn, dayEditable = true, busy, 
     const [research, setResearch] = useState(workoutBurn);
     const [researching, setResearching] = useState(false);
     const [caloriesDraft, setCaloriesDraft] = useState(
-        String(workoutBurn?.savedCalories ?? workoutBurn?.totalKcal ?? ''),
+        String(workoutBurn?.isOutdated ? workoutBurn.totalKcal : (workoutBurn?.savedCalories ?? workoutBurn?.totalKcal ?? '')),
     );
     const [appliedToBudget, setAppliedToBudget] = useState(
         workoutBurn?.savedCalories != null ? workoutBurn.appliedToBudget !== false : true,

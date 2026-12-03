@@ -7,16 +7,17 @@
 }
 
 :root {
-  --nav-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
-  --nav-clearance: calc(74px + var(--nav-bottom));
+  --nav-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) - 6px));
+  --nav-clearance: calc(72px + var(--nav-bottom));
 }
 
 .app-shell {
   --screen-gutter: max(18px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-  position: relative;
+  position: fixed;
+  inset: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  height: 100dvh;
   overflow: hidden;
   background-color: var(--bg-dark);
   background-image:
@@ -24,6 +25,24 @@
     radial-gradient(52% 32% at 88% 92%, rgb(118 134 182 / 9%), transparent 70%);
   color: var(--text-primary);
   color-scheme: dark;
+}
+
+/* En PWA instalada en iOS (black-translucent + viewport-fit=cover), 100dvh/inset:0 puede quedar
+   corto por la altura de la barra de estado (~62pt) dejando una franja negra abajo. */
+@media (display-mode: standalone) {
+  .app-shell {
+    bottom: auto;
+    height: 100vh;
+    height: 100lvh;
+    min-height: 100%;
+  }
+}
+
+html[data-standalone="true"] .app-shell {
+  bottom: auto;
+  height: 100vh;
+  height: 100lvh;
+  min-height: 100%;
 }
 
 html[data-opaque-surfaces="true"] .app-shell {
@@ -113,6 +132,11 @@ html[data-opaque-surfaces="true"] .app-shell {
 
 .app-shell--workout .app-main,
 .app-shell--diary .app-main {
+  padding-top: 0;
+}
+
+.app-shell--workout .app-content,
+.app-shell--diary .app-content {
   padding-top: max(12px, env(safe-area-inset-top, 0px));
 }
 
@@ -312,7 +336,7 @@ html[data-opaque-surfaces="true"] .liquid-cta-primary {
   --glass-bottom-tint: .08;
   --glass-sheen-alpha: .12;
   --nav-padding: 5px;
-  position: fixed;
+  position: absolute;
   z-index: 45;
   bottom: var(--nav-bottom);
   inset-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);

@@ -35,22 +35,53 @@ export default function Layout() {
         const mq = window.matchMedia?.('(prefers-reduced-transparency: reduce)');
         const sync = () => applyOpaqueSurfaces();
         mq?.addEventListener?.('change', sync);
-        return () => mq?.removeEventListener?.('change', sync);
+        const standaloneMq = window.matchMedia?.('(display-mode: standalone)');
+        const syncStandalone = () => {
+            const isStandalone = window.navigator?.standalone === true || Boolean(standaloneMq?.matches);
+            document.documentElement.dataset.standalone = isStandalone ? 'true' : 'false';
+        };
+        syncStandalone();
+        standaloneMq?.addEventListener?.('change', syncStandalone);
+        return () => {
+            mq?.removeEventListener?.('change', sync);
+            standaloneMq?.removeEventListener?.('change', syncStandalone);
+        };
     }, []);
     useEffect(() => {
         const viewport = window.visualViewport;
+        let resetTimer = 0;
+        const resetRootScroll = () => {
+            if (window.scrollX !== 0 || window.scrollY !== 0) {
+                window.scrollTo(0, 0);
+            }
+        };
         const sync = () => {
             const editing = document.activeElement?.matches('textarea, input:not([type="checkbox"]):not([type="radio"])');
             const keyboard = editing && viewport && window.innerHeight - viewport.height > 100;
             if (shell.current) shell.current.dataset.keyboard = keyboard ? 'open' : 'closed';
+            if (!keyboard) {
+                clearTimeout(resetTimer);
+                resetTimer = window.setTimeout(resetRootScroll, 60);
+            }
+        };
+        const onResume = () => {
+            resetRootScroll();
+            sync();
         };
         viewport?.addEventListener('resize', sync);
         document.addEventListener('focusin', sync);
         document.addEventListener('focusout', sync);
+        window.addEventListener('pageshow', onResume);
+        window.addEventListener('orientationchange', onResume);
+        document.addEventListener('visibilitychange', onResume);
         return () => {
+            clearTimeout(resetTimer);
             viewport?.removeEventListener('resize', sync);
             document.removeEventListener('focusin', sync);
             document.removeEventListener('focusout', sync);
+            window.removeEventListener('pageshow', onResume);
+            window.removeEventListener('orientationchange', onResume);
+            document.removeEventListener('visibilitychange', onResume);
         };
     }, []);
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeBudgetState, formatPace, previewStepsMetrics, previewWalkMetrics } from './energyHelpers';
+import { computeBudgetState, defaultMealForTime, formatPace, previewStepsMetrics, previewWalkMetrics } from './energyHelpers';
 
 describe('energyHelpers (TypeScript)', () => {
     it('calcula vista previa de caminata 1 km en 15 min', () => {
@@ -41,5 +41,16 @@ describe('energyHelpers (TypeScript)', () => {
         const over = computeBudgetState(2200, 250, 2720, true);
         expect(over.status).toBe('over');
         expect(over.exceededByKcal).toBe(270);
+    });
+
+    it('elige la comida por defecto según la hora local de Ciudad de México', () => {
+        // 08:30 CDMX = 14:30 UTC (UTC-6)
+        expect(defaultMealForTime(new Date('2026-12-02T14:30:00Z'))).toBe('breakfast');
+        // 14:15 CDMX = 20:15 UTC
+        expect(defaultMealForTime(new Date('2026-12-02T20:15:00Z'))).toBe('lunch');
+        // 19:00 CDMX = 01:00 UTC del día siguiente
+        expect(defaultMealForTime(new Date('2026-12-03T01:00:00Z'))).toBe('dinner');
+        // 00:30 CDMX = 06:30 UTC (madrugada sigue contando como cena)
+        expect(defaultMealForTime(new Date('2026-12-03T06:30:00Z'))).toBe('dinner');
     });
 });

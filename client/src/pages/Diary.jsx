@@ -24,7 +24,7 @@ import { api } from '../services/api';
 import { DateSheet, DiaryPreferenceSheet, DiarySheet, FoodSheet } from '../features/diary/DiarySheet';
 import { amount, formatBasisUnit, isNutrientMissing, mealGroups, metrics, shortDate, sourceLabels, totals, weekday } from '../features/diary/diaryData';
 import { ActivitySection, DurationSheet, WalkStepsSheet, WorkoutBurnSheet } from '../features/diary/ActivitySection';
-import { computeBudgetState } from '../features/diary/energyHelpers';
+import { computeBudgetState, defaultMealForTime } from '../features/diary/energyHelpers';
 import '../features/diary/diary.css';
 
 const CalorieWizard = lazy(() => import('../features/diary/CalorieWizard'));
@@ -128,6 +128,7 @@ export default function Diary() {
     const today = mexicoCityDateStr();
     const [date, setDate] = useState(today);
     const [panel, setPanel] = useState(null);
+    const [stuck, setStuck] = useState(false);
     const [compact, setCompact] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -180,10 +181,11 @@ export default function Diary() {
         const scroller = target?.closest('main');
         if (!scroller || !card) return;
         const update = () => {
-            const inset = parseFloat(getComputedStyle(target).top) || 0;
-            const viewportTop = scroller.getBoundingClientRect().top + inset;
-            const bottom = card.getBoundingClientRect().bottom;
-            setCompact(prev => (prev ? bottom <= viewportTop + 148 : bottom <= viewportTop + 108));
+            const calRect = target.getBoundingClientRect();
+            const cardRect = card.getBoundingClientRect();
+            const stuckNow = scroller.scrollTop > 8 && cardRect.top < calRect.bottom;
+            setStuck(prev => (prev === stuckNow ? prev : stuckNow));
+            setCompact(prev => (prev ? cardRect.bottom <= calRect.top + 148 : cardRect.bottom <= calRect.top + 108));
         };
         update();
         scroller.addEventListener('scroll', update, { passive: true });
@@ -196,6 +198,7 @@ export default function Diary() {
         setPanel(null);
         setError('');
         setMessage('');
+        setStuck(false);
         setCompact(false);
         setDate(next);
         header.current?.closest('main')?.scrollTo({ top: 0 });
@@ -294,8 +297,8 @@ export default function Diary() {
                 <div><h1 className="screen-title">Diario</h1></div>
                 <button type="button" className="diary-icon diary-settings liquid-surface" data-liquid-lens="pill" aria-label="Personalizar diario" disabled={!data || busy} onClick={() => setPanel({ type: 'preferences' })}><SlidersHorizontal size={21} aria-hidden /></button>
             </div>
-            <header ref={header} className="diary-calendar" data-compact={compact && data ? 'true' : 'false'}>
-                {compact && data && <div className="diary-calendar-glass liquid-surface" data-liquid-lens="header" aria-hidden="true" />}
+            <header ref={header} className="diary-calendar" data-stuck={stuck && data ? 'true' : 'false'} data-compact={compact && data ? 'true' : 'false'}>
+                {data && <div className="diary-calendar-glass liquid-surface" data-liquid-lens="header" aria-hidden="true" />}
                 <div className="diary-calendar-controls">
                     <button type="button" className="diary-date-button" disabled={busy} onClick={() => setPanel({ type: 'date' })}><CalendarDays size={16} aria-hidden /> {topDate}</button>
                     <span className="diary-week-label">{compact && data ? shortDate(date) : `${shortDate(week[0])} – ${shortDate(week[6])}`}</span>
@@ -477,7 +480,7 @@ export default function Diary() {
                         {!day.closed && <button type="button" className="diary-back" disabled={busy || day.supplements.length >= 30} onClick={() => setPanel({ type: 'supplements' })}><Plus size={18} aria-hidden /> Agregar suplemento</button>}
                     </TrackingCard>}
                 </div>
-                {!day.closed && <button type="button" className="diary-register liquid-surface" data-liquid-lens="pill" onClick={() => add('breakfast')} disabled={busy}><Plus size={20} strokeWidth={2.4} aria-hidden /> <span>Registrar</span></button>}
+                {!day.closed && <button type="button" className="diary-register liquid-surface" data-liquid-lens="pill" onClick={() => add(defaultMealForTime())} disabled={busy}><Plus size={20} strokeWidth={2.4} aria-hidden /> <span>Registrar</span></button>}
             </>}
 
             {panel?.type === 'date' && <DateSheet date={date} today={today} onClose={close} onSelect={select} />}

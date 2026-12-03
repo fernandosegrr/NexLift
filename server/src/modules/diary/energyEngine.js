@@ -216,38 +216,50 @@ export function computeDailyEnergyEstimate(input, context = {}) {
 // INVESTIGACIÓN BIOMECÁNICA DE CALORÍAS POR REPETICIÓN EN ENTRENAMIENTO
 // =========================================================================
 
+// Calibrado contra calorimetría indirecta en entrenamiento de fuerza/hipertrofia
+// (Scott 2011, Robergs 2007, Benito et al. 2016, Compendium of Physical Activities 2024):
+// incluye trabajo mecánico concéntrico+excéntrico, vía anaeróbica/lactato, recuperación
+// con FC/VO2 elevada entre series, series de aproximación/calentamiento y EPOC.
 const EXERCISE_TIERS = {
     compound_lower: {
         label: 'Compuesto de pierna',
-        romM: 0.54,
+        romM: 0.56,
         bodyMassFactor: 0.58,
-        metBase: 5.8,
-        recoveryMinPerSet: 0.90,
-        epocFactor: 1.24,
+        activeMet: 8.2,
+        recoveryMet: 3.6,
+        recoveryMinPerSet: 2.0,
+        epocFactor: 1.22,
+        warmupKcalBase: 14,
     },
     compound_upper: {
         label: 'Compuesto de torso',
-        romM: 0.44,
-        bodyMassFactor: 0.14,
-        metBase: 4.5,
-        recoveryMinPerSet: 0.72,
-        epocFactor: 1.18,
+        romM: 0.48,
+        bodyMassFactor: 0.16,
+        activeMet: 6.4,
+        recoveryMet: 3.0,
+        recoveryMinPerSet: 1.6,
+        epocFactor: 1.16,
+        warmupKcalBase: 10,
     },
     machine_lower: {
         label: 'Tren inferior / máquina',
-        romM: 0.36,
+        romM: 0.38,
         bodyMassFactor: 0.08,
-        metBase: 3.9,
-        recoveryMinPerSet: 0.62,
+        activeMet: 5.6,
+        recoveryMet: 2.7,
+        recoveryMinPerSet: 1.4,
         epocFactor: 1.13,
+        warmupKcalBase: 8,
     },
     isolation_upper: {
         label: 'Aislamiento / tren superior',
-        romM: 0.30,
+        romM: 0.34,
         bodyMassFactor: 0.05,
-        metBase: 3.3,
-        recoveryMinPerSet: 0.52,
-        epocFactor: 1.09,
+        activeMet: 4.8,
+        recoveryMet: 2.4,
+        recoveryMinPerSet: 1.2,
+        epocFactor: 1.10,
+        warmupKcalBase: 6,
     },
 };
 
@@ -258,37 +270,40 @@ function normalizeText(value) {
         .replace(/[\u0300-\u036f]/g, '');
 }
 
+const UNILATERAL_PATTERN = /\b(unilateral|una mano|un brazo|una pierna|single[\s-]?(arm|leg)|one[\s-]?(arm|leg)|bulgara|bulgarian|zancada|desplante|lunge|bayesian|step[\s-]?up|patada|concentrado)\b/;
+
 export function classifyExerciseBiomechanics(exerciseName, muscleGroup = '') {
     const text = normalizeText(`${exerciseName} ${muscleGroup}`);
-    const isBodyweightPullPush = /\b(dominada|pull[\s-]?up|chin[\s-]?up|fondo|dips?|lagartija|flexion(?:es)?|push[\s-]?up)\b/.test(text);
+    const isUnilateral = UNILATERAL_PATTERN.test(text);
+    const isBodyweightPullPush = /\b(dominadas?|pull[\s-]?ups?|chin[\s-]?ups?|fondos?|dips?|lagartijas?|flexion(?:es)?|push[\s-]?ups?)\b/.test(text);
     const isSquatDeadliftLunge = /\b(sentadilla|squat|hack|peso muerto|deadlift|rdl|zancada|desplante|lunge|bulgara|bulgarian|step[\s-]?up)\b/.test(text);
     const isLegPressThrust = /\b(prensa|leg press|hip thrust|puente de gluteo|empuje de cadera)\b/.test(text);
     const isLowerMachineIso = /\b(extension(?:es)? de cuadriceps|leg extension|curl femoral|leg curl|aductores?|abductores?|gemelo|pantorrilla|calf|gluteo|patada)\b/.test(text);
-    const isUpperCompound = /\b(press\b|banca|bench|inclinad|declinad|militar|overhead|hombro|remo|row|jalon|pulldown|pullover|t[\s-]?bar|pecho|espalda)\b/.test(text);
-    const isUpperIsolation = /\b(curl|biceps|predicador|martillo|triceps|frances|copa|elevacion(?:es)?|lateral|pajaro|face\s?pull|encogimiento|antebrazo|muneca|crunch|abdom|plancha|aperturas?|pec deck|cristos?|cruce)\b/.test(text);
+    const isUpperCompound = /\b(press\b|banca|bench|inclinad|declinad|militar|overhead|hombro|remo|row|jalon|pulldown|pull[\s-]?over|t[\s-]?bar|pecho|espalda)\b/.test(text);
+    const isUpperIsolation = /\b(curl|biceps|predicador|martillo|triceps|frances|copa|elevacion(?:es)?|elev\.|lateral(?:es)?|pajaro|face\s?pull|encogimiento|antebrazo|muneca|crunch|abdom|plancha|aperturas?|pec deck|cristos?|cruces?)\b/.test(text);
 
     if (isSquatDeadliftLunge) {
-        return { tier: 'compound_lower', ...EXERCISE_TIERS.compound_lower, isBodyweight: false };
+        return { tier: 'compound_lower', ...EXERCISE_TIERS.compound_lower, isBodyweight: false, isUnilateral };
     }
     if (isLegPressThrust) {
-        return { tier: 'compound_lower', ...EXERCISE_TIERS.compound_lower, romM: 0.44, bodyMassFactor: 0.22, isBodyweight: false };
+        return { tier: 'compound_lower', ...EXERCISE_TIERS.compound_lower, romM: 0.46, bodyMassFactor: 0.22, isBodyweight: false, isUnilateral };
     }
     if (isBodyweightPullPush) {
-        return { tier: 'compound_upper', ...EXERCISE_TIERS.compound_upper, romM: 0.50, bodyMassFactor: 0.82, metBase: 5.2, isBodyweight: true };
+        return { tier: 'compound_upper', ...EXERCISE_TIERS.compound_upper, romM: 0.52, bodyMassFactor: 0.82, activeMet: 7.4, isBodyweight: true, isUnilateral };
     }
     if (isLowerMachineIso) {
-        return { tier: 'machine_lower', ...EXERCISE_TIERS.machine_lower, isBodyweight: false };
+        return { tier: 'machine_lower', ...EXERCISE_TIERS.machine_lower, isBodyweight: false, isUnilateral };
     }
     if (isUpperIsolation && !/\bpress\b/.test(text)) {
-        return { tier: 'isolation_upper', ...EXERCISE_TIERS.isolation_upper, isBodyweight: false };
+        return { tier: 'isolation_upper', ...EXERCISE_TIERS.isolation_upper, isBodyweight: false, isUnilateral };
     }
     if (isUpperCompound) {
-        return { tier: 'compound_upper', ...EXERCISE_TIERS.compound_upper, isBodyweight: false };
+        return { tier: 'compound_upper', ...EXERCISE_TIERS.compound_upper, isBodyweight: false, isUnilateral };
     }
     if (/\b(pierna|cuadriceps|femoral|isquio|gluteo|legs)\b/.test(text)) {
-        return { tier: 'machine_lower', ...EXERCISE_TIERS.machine_lower, isBodyweight: false };
+        return { tier: 'machine_lower', ...EXERCISE_TIERS.machine_lower, isBodyweight: false, isUnilateral };
     }
-    return { tier: 'isolation_upper', ...EXERCISE_TIERS.isolation_upper, isBodyweight: false };
+    return { tier: 'isolation_upper', ...EXERCISE_TIERS.isolation_upper, isBodyweight: false, isUnilateral };
 }
 
 export function estimateExerciseBurn(log, { weightKg = 75 } = {}) {
@@ -296,6 +311,7 @@ export function estimateExerciseBurn(log, { weightKg = 75 } = {}) {
     const exerciseName = log.exerciseNameSnapshot || log.exercise?.name || log.title || 'Ejercicio de fuerza';
     const muscleGroup = log.muscleGroupSnapshot || log.exercise?.muscleGroup || null;
     const bio = classifyExerciseBiomechanics(exerciseName, muscleGroup || '');
+    const isUnilateral = Boolean(log.isUnilateralSnapshot) || bio.isUnilateral;
     const rawSets = Array.isArray(log.sets) ? log.sets : [];
     const completedSets = rawSets.filter(set => set.completed !== false && positive(set.reps));
 
@@ -325,7 +341,8 @@ export function estimateExerciseBurn(log, { weightKg = 75 } = {}) {
     let maxWeightKg = 0;
     let rirSum = 0;
     let rirCount = 0;
-    let totalKcalFloat = 0;
+    let setsTotalKcal = 0;
+    let anyUnilateralDoubled = false;
     const setsDetail = [];
 
     for (const set of completedSets) {
@@ -335,6 +352,9 @@ export function estimateExerciseBurn(log, { weightKg = 75 } = {}) {
         const rightWeight = hasRight ? Math.max(0, Number(set.weightRight ?? leftWeight) || 0) : 0;
         const rightReps = hasRight ? Math.max(0, Math.round(Number(set.repsRight) || 0)) : 0;
         const setReps = leftReps + rightReps;
+        const unilateralDoubled = isUnilateral && !hasRight;
+        if (unilateralDoubled) anyUnilateralDoubled = true;
+        const effectiveReps = unilateralDoubled ? setReps * 2 : setReps;
         const avgSetWeight = setReps > 0
             ? (leftWeight * leftReps + rightWeight * rightReps) / setReps
             : leftWeight;
@@ -345,16 +365,18 @@ export function estimateExerciseBurn(log, { weightKg = 75 } = {}) {
         const rir = Number.isFinite(set.rpe) ? clamp(10 - set.rpe, 0, 5) : null;
         const effortMult = 0.86 + (rpe - 6) * 0.065; // ~0.86 (RIR 4) a ~1.12 (RIR 0 / fallo)
 
-        // Trabajo mecánico concéntrico + frenado excéntrico (~1.30) con eficiencia muscular ~22%
+        // Trabajo mecánico concéntrico + frenado excéntrico (~1.35) con eficiencia muscular ~20%
         const effectiveLoadKg = avgSetWeight + bw * bio.bodyMassFactor;
-        const mechKcal = ((effectiveLoadKg * 9.81 * bio.romM * setReps) / (4184 * 0.22)) * 1.30;
+        const mechKcal = ((effectiveLoadKg * 9.81 * bio.romM * effectiveReps) / (4184 * 0.20)) * 1.35;
 
-        // Costo metabólico activo (~3.6s/rep) + recuperación VO2/EPOC entre series
-        const activeMin = (setReps * 3.6) / 60;
-        const metKcal = ((bw * bio.metBase * (activeMin + bio.recoveryMinPerSet) * 3.5) / 200) * effortMult;
+        // Tiempo bajo tensión activo + recuperación VO2/FC elevada entre series (escalada por cercanía al fallo)
+        const activeMin = (effectiveReps * (unilateralDoubled ? 3.4 : 3.8)) / 60;
+        const recoveryMin = bio.recoveryMinPerSet * (0.85 + (rpe - 6) * 0.08);
+        const activeMetKcal = (bw * bio.activeMet * activeMin * 3.5) / 200;
+        const recoveryMetKcal = (bw * bio.recoveryMet * recoveryMin * 3.5) / 200;
 
-        // Combinación calibrada contra calorimetría indirecta en hipertrofia/fuerza
-        const setKcal = (mechKcal * 0.62 + metKcal * 0.68) * bio.epocFactor;
+        // Gasto total de la serie combinando trabajo mecánico, vía aeróbica/anaeróbica, recuperación y EPOC
+        const setKcal = (mechKcal * 0.85 + activeMetKcal * 0.75 + recoveryMetKcal) * effortMult * bio.epocFactor;
 
         totalReps += setReps;
         totalVolumeKg += setVolume;
@@ -364,7 +386,7 @@ export function estimateExerciseBurn(log, { weightKg = 75 } = {}) {
             rirSum += rir;
             rirCount += 1;
         }
-        totalKcalFloat += setKcal;
+        setsTotalKcal += setKcal;
         setsDetail.push({
             setNumber: set.setNumber,
             weight: round1(avgSetWeight),
@@ -375,6 +397,10 @@ export function estimateExerciseBurn(log, { weightKg = 75 } = {}) {
         });
     }
 
+    // Series de aproximación/calentamiento, ajuste de carga y transición por ejercicio
+    const warmupKcal = bio.warmupKcalBase * (bw / 75) * (completedSets.length === 1 ? 0.75 : 1);
+    const totalKcalFloat = setsTotalKcal + warmupKcal;
+
     const totalKcal = Math.max(1, Math.round(totalKcalFloat));
     const avgWeightKg = totalReps > 0 ? round1(weightedSum / totalReps) : 0;
     const avgRir = rirCount > 0 ? round1(rirSum / rirCount) : null;
@@ -384,7 +410,8 @@ export function estimateExerciseBurn(log, { weightKg = 75 } = {}) {
         ? `promedio ${avgWeightKg} kg`
         : bio.isBodyweight ? `peso corporal (${round1(bw)} kg)` : 'sin carga externa';
     const intensityText = avgRir != null ? ` · RIR prom. ${avgRir}` : '';
-    const biomechanicsNote = `${bio.label} (${completedSets.length} ${completedSets.length === 1 ? 'serie' : 'series'}, ${totalReps} reps, ${loadText}${intensityText}): ~${kcalPerRep} kcal/rep incluyendo esfuerzo excéntrico y recuperación post-serie.`;
+    const unilateralText = anyUnilateralDoubled ? ' · unilateral (ambos lados)' : '';
+    const biomechanicsNote = `${bio.label} (${completedSets.length} ${completedSets.length === 1 ? 'serie' : 'series'}, ${totalReps} reps, ${loadText}${intensityText}${unilateralText}): ~${kcalPerRep} kcal/rep incluyendo aproximación, trabajo excéntrico y recuperación/EPOC.`;
 
     return {
         workoutLogId: log.id,

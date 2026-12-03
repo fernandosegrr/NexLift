@@ -54,8 +54,8 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
     const gallery = useRef(null);
     const camera = useRef(null);
     const searchAbort = useRef(null);
-    const draftKey = ownerId ? `nexlift_diary_photo_v1:${ownerId}:${date}:${initialMeal}` : '';
-    const quickKey = ownerId ? `nexlift_diary_quick_v1:${ownerId}:${date}:${initialMeal}` : '';
+    const draftKey = ownerId ? `nexlift_diary_photo_v1:${ownerId}:${date}:${meal}` : '';
+    const quickKey = ownerId ? `nexlift_diary_quick_v1:${ownerId}:${date}:${meal}` : '';
 
     useEffect(() => {
         if (mode !== 'search') return undefined;
@@ -198,9 +198,9 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
     }[mode];
 
     if (photo || quick) return <Suspense fallback={<DiarySheet title="Registrar" onClose={onClose}><p role="status">Abriendo registro…</p></DiarySheet>}>
-        {photo ? <PhotoMealSheet file={photo.file} date={date} initialMeal={initialMeal} draftKey={draftKey} busy={busy}
+        {photo ? <PhotoMealSheet file={photo.file} date={date} initialMeal={meal} draftKey={draftKey} busy={busy}
             onWrite={onWrite} onClose={onClose} onBack={() => setPhoto(null)} />
-            : <QuickMealSheet method={quick} date={date} initialMeal={initialMeal} draftKey={quickKey} busy={busy}
+            : <QuickMealSheet method={quick} date={date} initialMeal={meal} draftKey={quickKey} busy={busy}
                 onWrite={onWrite} onClose={onClose} onBack={() => setQuick(null)} />}
     </Suspense>;
 
@@ -213,6 +213,19 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
         <DiarySheet title={title} subtitle={editing ? editing.name : mealLabel} busy={busy} onClose={onClose}>
             {mode === 'choice' ? (
                 <div className="diary-options">
+                    <div className="diary-meal-picker" role="radiogroup" aria-label="Elegir comida">
+                        {mealGroups.map(({ id, label }) => (
+                            <button
+                                key={id}
+                                type="button"
+                                role="radio"
+                                aria-checked={meal === id}
+                                onClick={() => setMeal(id)}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
                     <input ref={camera} type="file" accept="image/*" capture="environment" hidden aria-label="Archivo de cámara" onChange={selectPhoto} />
                     <input ref={gallery} type="file" accept={photoTypes} hidden aria-label="Archivo de galería" onChange={selectPhoto} />
                     {readPhotoDraft(draftKey) && (

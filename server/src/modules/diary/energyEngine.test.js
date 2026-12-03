@@ -67,8 +67,10 @@ test('modo fijo vs modo dinámico evita doble conteo de calorías de entrenamien
 test('investigación biomecánica calcula kcal/rep proporcional al tipo de ejercicio, peso levantado y RIR', () => {
     assert.equal(classifyExerciseBiomechanics('Hack Squat', 'Piernas').tier, 'compound_lower');
     assert.equal(classifyExerciseBiomechanics('Press de banca plano (barra)', 'Pecho').tier, 'compound_upper');
+    assert.equal(classifyExerciseBiomechanics('pull over en polea').tier, 'compound_upper');
     assert.equal(classifyExerciseBiomechanics('máquina de aductores').tier, 'machine_lower');
     assert.equal(classifyExerciseBiomechanics('elev. laterales polea unilateral').tier, 'isolation_upper');
+    assert.equal(classifyExerciseBiomechanics('curl bayesian (polea)').isUnilateral, true);
 
     const benchLight = estimateExerciseBurn({
         id: 'w1',
@@ -89,7 +91,40 @@ test('investigación biomecánica calcula kcal/rep proporcional al tipo de ejerc
     assert(benchHeavyHard.kcalPerRep > benchLight.kcalPerRep, 'Más peso y RIR 0 deben quemar más kcal/rep');
     assert(benchHeavyHard.totalKcal > benchLight.totalKcal);
 
-    // Sesión real inspirada en fernando.segrr (2026-11-06)
+    // Sesión real inspirada en fernando.segrr (2026-12-02: jalón, pull over, curl bayesian)
+    const pullSession = estimateWorkoutBurn([
+        {
+            id: 'log-jalon',
+            exerciseNameSnapshot: 'jalón al pecho (neutro/supino)',
+            sets: [
+                { setNumber: 1, weight: 73, reps: 5, rpe: 10, completed: true },
+                { setNumber: 2, weight: 66, reps: 4, rpe: 10, completed: true },
+            ],
+        },
+        {
+            id: 'log-pullover',
+            exerciseNameSnapshot: 'pull over en polea',
+            sets: [
+                { setNumber: 1, weight: 22.7, reps: 8, rpe: 9, completed: true },
+                { setNumber: 2, weight: 22.7, reps: 9, rpe: 10, completed: true },
+            ],
+        },
+        {
+            id: 'log-bayesian',
+            exerciseNameSnapshot: 'curl bayesian (polea)',
+            sets: [
+                { setNumber: 1, weight: 11.3, reps: 8, rpe: 9, completed: true },
+                { setNumber: 2, weight: 13.6, reps: 8, rpe: 10, completed: true },
+            ],
+        },
+    ], { weightKg: 82 });
+    assert.equal(pullSession.exercisesCount, 3);
+    assert.equal(pullSession.totalSets, 6);
+    assert.equal(pullSession.totalReps, 42);
+    assert(pullSession.totalKcal >= 100 && pullSession.totalKcal <= 165, `Total kcal inesperado: ${pullSession.totalKcal}`);
+    assert(pullSession.avgKcalPerRep >= 2.0 && pullSession.avgKcalPerRep <= 4.0);
+
+    // Sesión real inspirada en fernando.segrr (2026-11-06: brazos y hombro)
     const session = estimateWorkoutBurn([
         {
             id: 'log-lat',
@@ -120,8 +155,8 @@ test('investigación biomecánica calcula kcal/rep proporcional al tipo de ejerc
     assert.equal(session.exercisesCount, 3);
     assert.equal(session.totalSets, 7);
     assert.equal(session.totalReps, 53);
-    assert(session.totalKcal >= 20 && session.totalKcal <= 80, `Total kcal inesperado: ${session.totalKcal}`);
-    assert(session.avgKcalPerRep > 0.3 && session.avgKcalPerRep < 2.0);
+    assert(session.totalKcal >= 80 && session.totalKcal <= 150, `Total kcal inesperado: ${session.totalKcal}`);
+    assert(session.avgKcalPerRep >= 1.4 && session.avgKcalPerRep <= 3.0);
 });
 
 test('caminata de 1 km en 15 minutos estima velocidad, pasos y calorías ACSM y aumenta con inclinación', () => {
