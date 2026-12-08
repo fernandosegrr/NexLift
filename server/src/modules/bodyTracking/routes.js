@@ -1,16 +1,30 @@
 import { mexicoCityDayBounds } from '../../logic.js';
 import { readCheckin, withCheckinLock, writeCheckin } from './checkin.js';
-import { sanitizeBodyMetrics } from './validation.js';
+import { sanitizeBodyMetrics, isValidHttpsUrl } from './validation.js';
 
 export function registerRoutes(app, { prisma, authMiddleware, uploadPhoto , console }) {
 app.get('/api/body/logs', authMiddleware, async (req, res) => {
     try {
-        const limit = parseInt(req.query.limit) || 90;
+        const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 90, 1), 500);
 
         const logs = await prisma.bodyLog.findMany({
-            where: { userId: req.userId },
+            where: {
+                userId: req.userId,
+                OR: [
+                    { weight: { not: null } },
+                    { bmi: { not: null } },
+                    { bodyFat: { not: null } },
+                    { muscleMass: { not: null } },
+                    { bmr: { not: null } },
+                    { bodyWater: { not: null } },
+                    { visceralFat: { not: null } },
+                    { boneMass: { not: null } },
+                    { protein: { not: null } },
+                    { photoUrl: { not: null } }
+                ]
+            },
             orderBy: { date: 'desc' },
-            take: Math.min(limit, 500)
+            take: limit
         });
 
         // Map photoUrl to photo for frontend. Cadena vacía ≠ null en Prisma y
@@ -50,9 +64,16 @@ app.put('/api/body/checkin', authMiddleware, async (req, res) => {
 app.post('/api/body/log', authMiddleware, async (req, res) => {
     try {
         const {
-            weight, photo, note, bmi, bodyFat, muscleMass, bmr, bodyWater, visceralFat, boneMass, protein,
+            weight, photo, note, date, bmi, bodyFat, muscleMass, bmr, bodyWater, visceralFat, boneMass, protein,
             creatineTaken, dietCompliant, zeroLiquidCalories
         } = req.body;
+        if (date != null && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date.trim()))) {
+            return res.status(400).json({ error: 'Fecha inválida (usa YYYY-MM-DD)' });
+        }
+        const customDate = date ? new Date(`${date.trim()}T18:00:00.000Z`) : null;
+        if (customDate && Number.isNaN(customDate.getTime())) {
+            return res.status(400).json({ error: 'Fecha inválida (usa YYYY-MM-DD)' });
+        }
         const hasPhoto = !!photo;
 
         const { clean: cleanMetrics, error: metricsError } = sanitizeBodyMetrics({ weight, bmi, bodyFat, muscleMass, bmr, bodyWater, visceralFat, boneMass, protein });
@@ -64,15 +85,16 @@ app.post('/api/body/log', authMiddleware, async (req, res) => {
             return res.status(400).json({ error: 'Se requiere peso, foto o datos de composición corporal' });
         }
 
-        // Upload de la foto si viene en base64. uploadPhoto nunca lanza (captura
-        // sus propios errores y devuelve null) — antes esto se silenciaba del
-        // todo: se guardaba el registro igual con photoUrl: null y se
-        // respondía 201 "guardado" aunque la foto nunca subiera.
+        // Upload de la foto si viene en base64.
         let photoUrl = null;
         if (hasPhoto) {
-            photoUrl = (photo.startsWith('data:image') || photo.length > 500)
-                ? await uploadPhoto(photo)
-                : photo; // ya era una URL
+            if (typeof photo === 'string' && (photo.startsWith('data:image') || photo.length > 500)) {
+                photoUrl = await uploadPhoto(photo);
+            } else if (isValidHttpsUrl(photo)) {
+                photoUrl = photo.trim();
+            } else {
+                return res.status(400).json({ error: 'URL de foto inválida (debe usar HTTPS)' });
+            }
         }
         const photoFailed = hasPhoto && !photoUrl;
 
@@ -82,25 +104,25 @@ app.post('/api/body/log', authMiddleware, async (req, res) => {
             return res.status(502).json({ error: 'No se pudo subir la foto. Intenta de nuevo.' });
         }
 
-        // Preservar los hábitos ya marcados hoy en CDMX (y si hoy solo existía un
-        // registro de hábitos sin peso/foto, actualizarlo en vez de duplicar fila).
-        const todayBounds = mexicoCityDayBounds();
-        const todayLogs = await prisma.bodyLog.findMany({
+        const targetRefDate = customDate || new Date();
+        const targetBounds = mexicoCityDayBounds(targetRefDate);
+        const dayLogs = await prisma.bodyLog.findMany({
             where: {
                 userId: req.userId,
-                date: { gte: todayBounds.start, lt: todayBounds.end }
+                date: { gte: targetBounds.start, lt: targetBounds.end }
             },
             orderBy: { date: 'desc' }
         });
 
         const mergedHabits = {
-            creatineTaken: typeof creatineTaken === 'boolean' ? creatineTaken : todayLogs.some(b => !!b.creatineTaken),
-            dietCompliant: typeof dietCompliant === 'boolean' ? dietCompliant : todayLogs.some(b => !!b.dietCompliant),
-            zeroLiquidCalories: typeof zeroLiquidCalories === 'boolean' ? zeroLiquidCalories : todayLogs.some(b => !!b.zeroLiquidCalories)
+            creatineTaken: typeof creatineTaken === 'boolean' ? creatineTaken : dayLogs.some(b => !!b.creatineTaken),
+            dietCompliant: typeof dietCompliant === 'boolean' ? dietCompliant : dayLogs.some(b => !!b.dietCompliant),
+            zeroLiquidCalories: typeof zeroLiquidCalories === 'boolean' ? zeroLiquidCalories : dayLogs.some(b => !!b.zeroLiquidCalories)
         };
 
-        const habitOnlyLog = todayLogs.find(b =>
+        const habitOnlyLog = dayLogs.find(b =>
             b.weight == null && !b.photoUrl && b.bmi == null && b.bodyFat == null && b.muscleMass == null
+            && b.bmr == null && b.bodyWater == null && b.visceralFat == null && b.boneMass == null && b.protein == null
         );
 
         let bodyLog;
@@ -108,6 +130,7 @@ app.post('/api/body/log', authMiddleware, async (req, res) => {
             bodyLog = await prisma.bodyLog.update({
                 where: { id: habitOnlyLog.id },
                 data: {
+                    ...(customDate ? { date: customDate } : {}),
                     photoUrl: photoUrl ?? habitOnlyLog.photoUrl,
                     note: note || habitOnlyLog.note || null,
                     ...cleanMetrics,
@@ -118,6 +141,7 @@ app.post('/api/body/log', authMiddleware, async (req, res) => {
             bodyLog = await prisma.bodyLog.create({
                 data: {
                     userId: req.userId,
+                    ...(customDate ? { date: customDate } : {}),
                     photoUrl,
                     note: note || null,
                     ...cleanMetrics,
@@ -141,6 +165,7 @@ app.get('/api/body', authMiddleware, async (req, res) => {
     try {
         const { limit = 90, includePhotos = false } = req.query;
 
+        const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 90, 1), 365);
         const logs = await prisma.bodyLog.findMany({
             where: { userId: req.userId },
             select: {
@@ -151,7 +176,7 @@ app.get('/api/body', authMiddleware, async (req, res) => {
                 note: true
             },
             orderBy: { date: 'desc' },
-            take: parseInt(limit)
+            take: parsedLimit
         });
 
         const mappedLogs = logs.map(log => ({
@@ -250,6 +275,53 @@ app.post('/api/body', authMiddleware, async (req, res) => {
     } catch (error) {
         console.error('Error saving body log:', error);
         res.status(500).json({ error: 'Failed to save body log' });
+    }
+});
+
+app.put('/api/body/logs/:id', authMiddleware, async (req, res) => {
+    try {
+        const existing = await prisma.bodyLog.findFirst({
+            where: { id: req.params.id, userId: req.userId }
+        });
+        if (!existing) return res.status(404).json({ error: 'Registro no encontrado' });
+
+        const { weight, note, date, bmi, bodyFat, muscleMass, bmr, bodyWater, visceralFat, boneMass, protein } = req.body || {};
+        if (date != null && (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date.trim()))) {
+            return res.status(400).json({ error: 'Fecha inválida (usa YYYY-MM-DD)' });
+        }
+        const { clean: cleanMetrics, error: metricsError } = sanitizeBodyMetrics({
+            weight, bmi, bodyFat, muscleMass, bmr, bodyWater, visceralFat, boneMass, protein
+        });
+        if (metricsError) return res.status(400).json({ error: metricsError });
+
+        const updated = await prisma.bodyLog.update({
+            where: { id: existing.id },
+            data: {
+                ...(date ? { date: new Date(`${date.trim()}T18:00:00.000Z`) } : {}),
+                ...(note !== undefined ? { note: note ? String(note).trim() : null } : {}),
+                ...cleanMetrics
+            }
+        });
+
+        res.json({ bodyLog: { ...updated, photo: updated.photoUrl } });
+    } catch (error) {
+        console.error('Error updating body log:', error);
+        res.status(500).json({ error: 'Failed to update body log' });
+    }
+});
+
+app.delete('/api/body/logs/:id', authMiddleware, async (req, res) => {
+    try {
+        const existing = await prisma.bodyLog.findFirst({
+            where: { id: req.params.id, userId: req.userId }
+        });
+        if (!existing) return res.status(404).json({ error: 'Registro no encontrado' });
+
+        await prisma.bodyLog.delete({ where: { id: existing.id } });
+        res.json({ deleted: true, id: existing.id });
+    } catch (error) {
+        console.error('Error deleting body log:', error);
+        res.status(500).json({ error: 'Failed to delete body log' });
     }
 });
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
     classifyExerciseBiomechanics,
+    computeAdaptiveTdee,
     computeBmr,
     computeDailyEnergyEstimate,
     driReferenceKcal,
@@ -11,7 +12,8 @@ import {
     estimateWorkoutBurn,
 } from './energyEngine.js';
 import { diaryPreferences, energySurvey, strengthBurnInput, walkActivity } from './validation.js';
-import { estimateEnergyWithAi, researchStrengthWorkout } from './activity.js';
+import { estimateEnergyWithAi, researchStrengthWorkout, sessionEnergy } from './activity.js';
+import { lookupProduct } from './products.js';
 
 test('calcula estimación energética realista para perfil adolescente 17 años (fernando.segrr) con tope seguro de déficit', () => {
     const survey = energySurvey({
@@ -299,4 +301,31 @@ test('proveedores IA acotan valores extremos dentro de límites fisiológicos se
     assert.equal(clampedWorkout.source, 'ai');
     assert(clampedWorkout.totalKcal < 100, `Debe acotar calorías exageradas: ${clampedWorkout.totalKcal}`);
     assert.equal(clampedWorkout.exercises[0].biomechanicsNote, 'Compuesto multiarticular de empuje horizontal.');
+});
+
+test('cubre código OFF 100ml en _100g, Press francés aislado, inclinación en caminadora y TDEE adaptativo EWMA', async () => {
+    const milk = await lookupProduct(async () => ({
+        product_name_es: 'Leche entera',
+        product_quantity_unit: 'ml',
+        nutrition_data_per: '100ml',
+        nutriments: { 'energy-kcal_100g': 62, proteins_100g: 3.2, carbohydrates_100g: 4.8, fat_100g: 3.3 },
+    }), '7501234500005');
+    assert.equal(milk.match?.basisUnit, 'ml');
+    assert.equal(milk.match?.kcal, 62);
+
+    assert.equal(classifyExerciseBiomechanics('Press francés con mancuernas', 'Tríceps').tier, 'isolation_upper');
+    assert((sessionEnergy('caminadora', [{ durationMin: 20, speed: 5.0, incline: 8 }], 28, 80) ?? 0) > 150);
+    assert.equal(sessionEnergy('caminadora', [{ durationMin: 20, speed: 5.0, incline: null }], 28, 80), null);
+
+    const days = Array.from({ length: 20 }, (_, i) => {
+        const d = String(i + 1).padStart(2, '0');
+        return {
+            date: `2026-11-${d}`,
+            intake: { kcal: 2300 },
+            weight: i % 3 === 0 ? 80 - i * 0.04 : null,
+        };
+    });
+    const adaptive = computeAdaptiveTdee({ days, bmr: 1750, currentTargetKcal: 2200, goal: 'cut', isYouth: false });
+    assert.equal(adaptive.ready, true);
+    assert(adaptive.empiricalTdee > 2400 && adaptive.empiricalTdee < 3000, `TDEE inesperado: ${adaptive.empiricalTdee}`);
 });

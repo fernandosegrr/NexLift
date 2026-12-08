@@ -44,7 +44,7 @@ export default function NewGoal() {
     const [currentOneRepMax, setCurrentOneRepMax] = useState('');
     const [currentEightRepMax, setCurrentEightRepMax] = useState('');
     const [experienceLevel, setExperienceLevel] = useState('');
-    const [frequencyPerWeek] = useState(2);
+    const [frequencyPerWeek, setFrequencyPerWeek] = useState(2);
 
     useEffect(() => {
         async function fetchData() {
@@ -122,7 +122,14 @@ export default function NewGoal() {
     async function handleSubmit() {
         if (!selectedExercise || !targetWeight || !targetReps) return;
 
-        if (parseFloat(targetWeight) > 1000) {
+        const w = parseFloat(targetWeight);
+        const r = parseInt(targetReps, 10);
+        if (!Number.isFinite(w) || w <= 0 || !Number.isInteger(r) || r <= 0) {
+            toast.error('Peso y repeticiones objetivo deben ser mayores a 0');
+            return;
+        }
+
+        if (w > 1000) {
             toast.error('El peso objetivo parece irreal (>1000kg).');
             return;
         }
@@ -409,11 +416,28 @@ export default function NewGoal() {
                                 {EXPERIENCE_LEVELS.map(level => (
                                     <button
                                         key={level.id}
+                                        type="button"
                                         onClick={() => setExperienceLevel(level.id)}
                                         className={`w-full p-3 rounded-xl border text-left flex justify-between items-center ${experienceLevel === level.id ? 'bg-[var(--primary)]/20 border-[var(--primary)]' : 'bg-[var(--bg-card)] border-[var(--border)]'}`}
                                     >
                                         <span>{level.label}</span>
                                         <span className="text-xs opacity-50">{level.desc}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="pt-2">
+                            <label className="block text-sm font-medium mb-3">Frecuencia de entreno</label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {FREQUENCY_OPTIONS.map(opt => (
+                                    <button
+                                        key={opt.value}
+                                        type="button"
+                                        onClick={() => setFrequencyPerWeek(opt.value)}
+                                        className={`p-3 rounded-xl border text-left text-xs font-medium ${frequencyPerWeek === opt.value ? 'bg-[var(--primary)]/20 border-[var(--primary)] text-white' : 'bg-[var(--bg-card)] border-[var(--border)] text-[var(--text-secondary)]'}`}
+                                    >
+                                        {opt.label}
                                     </button>
                                 ))}
                             </div>

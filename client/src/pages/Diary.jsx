@@ -44,7 +44,7 @@ function Macro({ metric: { key, label, unit }, value, goal, compact }) {
     );
 }
 
-function MealCard({ group, entries, closed, busy, onEdit, onAdd }) {
+function MealCard({ group, entries, closed, busy, previousCount = 0, onCopyPrevious, onEdit, onAdd }) {
     const { id, label, Icon } = group;
     const sum = totals(entries);
     return (
@@ -57,6 +57,18 @@ function MealCard({ group, entries, closed, busy, onEdit, onAdd }) {
                 </div>
                 {!closed && <button type="button" className="diary-icon diary-add" aria-label={`Agregar a ${label}`} disabled={busy} onClick={() => onAdd(id)}><Plus size={21} aria-hidden /></button>}
             </header>
+            {!closed && entries.length === 0 && previousCount > 0 && onCopyPrevious && (
+                <div className="mt-2 pt-2 border-t border-white/10">
+                    <button
+                        type="button"
+                        className="diary-chip-btn"
+                        disabled={busy}
+                        onClick={() => onCopyPrevious(id)}
+                    >
+                        Copiar de ayer ({previousCount})
+                    </button>
+                </div>
+            )}
             {entries.length > 0 && (
                 <ul className="diary-entry-list">
                     {entries.map(item => {
@@ -149,7 +161,7 @@ export default function Diary() {
     const profileContext = data?.profileContext;
     const goals = activity?.informationOnly ? {} : preferences;
     const total = day?.nutrition ?? totals(day?.entries ?? []);
-    const budget = activity?.budget ?? computeBudgetState(goals?.kcal, 0, total.kcal, (day?.entries?.length ?? 0) > 0);
+    const budget = activity?.budget ?? computeBudgetState(goals?.kcal, 0, total.kcal, (day?.entries?.length ?? 0) > 0, preferences?.energyProfile?.goal);
     const effectiveKcalGoal = activity?.informationOnly ? null : (budget.adjustedTargetKcal ?? goals?.kcal ?? null);
     const monday = shiftTrainingCivilDate(date, -((civilDayOfWeek(date) + 6) % 7));
     const week = Array.from({ length: 7 }, (_, offset) => shiftTrainingCivilDate(monday, offset));
@@ -264,17 +276,33 @@ export default function Diary() {
 
     const handleToggleIncludeActivity = () => {
         if (!preferences?.energyProfile) return;
+        const ep = preferences.energyProfile;
+        const nextInclude = !(ep.includeActivityInTarget === true);
+        const est = ep.estimate;
+        let nextKcal = preferences.kcal;
+        let nextProtein = preferences.protein;
+        let nextCarbs = preferences.carbs;
+        let nextFat = preferences.fat;
+        if (est && !ep.manualKcalOverride && est.neatTdee && est.weeklyAvgTdee) {
+            const maintenance = nextInclude ? est.neatTdee : est.weeklyAvgTdee;
+            const candidateKcal = Math.round((maintenance + (est.deltaKcal ?? 0)) / 10) * 10;
+            const floorKcal = Math.max(1200, Math.round((est.bmr || 1300) * 1.05));
+            nextKcal = Math.max(floorKcal, candidateKcal);
+            if (nextProtein != null && nextFat != null) {
+                nextCarbs = Math.max(80, Math.round((nextKcal - nextProtein * 4 - nextFat * 9) / 4));
+            }
+        }
         const nextProfile = {
-            ...preferences.energyProfile,
-            includeActivityInTarget: !(preferences.energyProfile.includeActivityInTarget === true),
+            ...ep,
+            includeActivityInTarget: nextInclude,
         };
         inline('/preferences', {
             cupMl: preferences.cupMl,
             sections: preferences.sections,
-            kcal: preferences.kcal,
-            protein: preferences.protein,
-            carbs: preferences.carbs,
-            fat: preferences.fat,
+            kcal: nextKcal,
+            protein: nextProtein,
+            carbs: nextCarbs,
+            fat: nextFat,
             energyProfile: nextProfile,
         });
     };
@@ -415,7 +443,7 @@ export default function Diary() {
                                         disabled={busy}
                                         onClick={() => setPanel({ type: 'wizard' })}
                                     >
-                                        <Sparkles size={13} aria-hidden /> Recalcular IA
+                                        <Sparkles size={13} aria-hidden /> {profileContext?.aiAvailable ? 'Recalcular IA' : 'Recalcular meta'}
                                     </button>
                                 </div>
                             )}
@@ -425,6 +453,12 @@ export default function Diary() {
                     <div className="diary-macros">
                         {metrics.slice(1).map(metric => <Macro key={metric.key} metric={metric} value={day.entries.length ? total[metric.key] : null} goal={goals[metric.key]} />)}
                     </div>
+                    {!activity?.informationOnly && preferences?.energyProfile?.estimate?.fiberG > 0 && (
+                        <p className="diary-kcal-goal" style={{ marginTop: 8 }}>
+                            Sugerencia diaria: ~{amount(preferences.energyProfile.estimate.fiberG, true)} g fibra
+                            {preferences.energyProfile.estimate.waterMl > 0 ? ` · ${(preferences.energyProfile.estimate.waterMl / 1000).toFixed(1)} L agua` : ''}
+                        </p>
+                    )}
                     {day.entries.some(item => Array.isArray(item.missingNutrients) && item.missingNutrients.length > 0) && (
                         <p className="diary-partial-note">Algunos registros tienen nutrientes sin dato en su fuente original; se omiten del total sin asumir cero.</p>
                     )}
@@ -433,7 +467,9 @@ export default function Diary() {
                 <div className="diary-section-heading"><h2>Comidas</h2><span>{day.closed ? 'Día cerrado' : `${day.entries.length} ${day.entries.length === 1 ? 'registro' : 'registros'}`}</span></div>
                 <div className="diary-stack diary-stack--meals">
                     {mealGroups.map(group => <MealCard key={group.id} group={group} entries={day.entries.filter(item => item.meal === group.id)}
-                        closed={day.closed} busy={busy} onAdd={add} onEdit={item => setPanel({ type: 'food', meal: item.meal, editing: item })} />)}
+                        closed={day.closed} busy={busy} previousCount={data?.previousDay?.meals?.[group.id] ?? 0}
+                        onCopyPrevious={mealId => inline('/copy-previous', { meal: mealId }, 'POST')}
+                        onAdd={add} onEdit={item => setPanel({ type: 'food', meal: item.meal, editing: item })} />)}
                 </div>
 
                 {activity && (
@@ -523,14 +559,15 @@ export default function Diary() {
                         preferences={preferences}
                         profileContext={profileContext}
                         todayConsumedKcal={total.kcal}
+                        activityBonusKcal={budget.activityBonusKcal}
                         hasEntriesToday={day.entries.length > 0}
                         onApply={handleApplyWizard}
                         onClose={close}
                     />
                 </Suspense>
             )}
-            {panel?.type === 'food' && data && <FoodSheet key={`${scope?.generation}:${date}:${panel.meal}`} meal={panel.meal} editing={panel.editing}
-                date={date} ownerId={scope?.ownerId} busy={busy} onClose={close} onWrite={write} />}
+            {panel?.type === 'food' && data && <FoodSheet key={`${scope?.generation}:${date}:${panel.meal}:${panel.editing?.id ?? 'new'}`} meal={panel.meal} editing={panel.editing}
+                recentFoods={data?.recentFoods ?? []} date={date} ownerId={scope?.ownerId} busy={busy} onClose={close} onWrite={write} />}
             {['notes', 'supplements'].includes(panel?.type) && data && <HabitEditor kind={panel.type} day={day} busy={busy} onClose={close} onWrite={write} />}
         </div>
     );

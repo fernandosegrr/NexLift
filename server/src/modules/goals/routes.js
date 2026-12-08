@@ -66,7 +66,10 @@ app.post('/api/goals', authMiddleware, async (req, res) => {
         }
 
         const cleanWeight = parseFloat(targetWeight);
-        const cleanReps = parseInt(targetReps);
+        const cleanReps = parseInt(targetReps, 10);
+        if (!Number.isFinite(cleanWeight) || cleanWeight <= 0 || cleanWeight > 1000 || !Number.isInteger(cleanReps) || cleanReps < 1 || cleanReps > 100) {
+            return res.status(400).json({ error: 'Peso objetivo (1-1000 kg) y repeticiones (1-100) inválidos' });
+        }
 
         // Evita crear el mismo objetivo dos veces (mismo ejercicio+peso+reps, sin
         // cumplir todavía) — se encontró un caso real de esto sin ningún aviso.
@@ -106,6 +109,10 @@ app.post('/api/goals', authMiddleware, async (req, res) => {
 app.put('/api/goals/:id/weeks', authMiddleware, async (req, res) => {
     try {
         const { weekNumber, completed } = req.body; // completed: boolean
+        const parsedWeek = parseInt(weekNumber, 10);
+        if (!Number.isInteger(parsedWeek) || parsedWeek < 1 || parsedWeek > 100) {
+            return res.status(400).json({ error: 'Número de semana inválido' });
+        }
         const goal = await prisma.goal.findFirst({
             where: { id: req.params.id, userId: req.userId }
         });
@@ -114,11 +121,11 @@ app.put('/api/goals/:id/weeks', authMiddleware, async (req, res) => {
 
         let newCompletedWeeks = goal.completedWeeks || [];
         if (completed) {
-            if (!newCompletedWeeks.includes(weekNumber)) {
-                newCompletedWeeks.push(weekNumber);
+            if (!newCompletedWeeks.includes(parsedWeek)) {
+                newCompletedWeeks.push(parsedWeek);
             }
         } else {
-            newCompletedWeeks = newCompletedWeeks.filter(w => w !== weekNumber);
+            newCompletedWeeks = newCompletedWeeks.filter(w => w !== parsedWeek);
         }
 
         const updated = await prisma.goal.update({

@@ -387,30 +387,23 @@ function RoutineCard({
                                         Todavía no hay días entrenados con esta rutina.
                                     </p>
                                 )}
-                                {!isActive && (
+                                {isActive ? (
                                     <button
                                         type="button"
-                                        onClick={(e) => { e.stopPropagation(); handleTrainToday(); }}
-                                        disabled={startingToday}
-                                        className="w-full flex items-center justify-center gap-2 py-3 bg-[var(--primary)] text-[var(--on-primary)] text-sm font-bold rounded-lg active:scale-[0.98] transition-transform disabled:opacity-60"
+                                        onClick={handleReshuffle}
+                                        disabled={reshuffling}
+                                        className="w-full flex items-center justify-center gap-2 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-white transition-colors disabled:opacity-60"
                                     >
-                                        {startingToday
-                                            ? <Loader2 size={16} className="animate-spin" />
-                                            : <Play size={14} fill="currentColor" />}
-                                        Entrenar hoy
+                                        {reshuffling
+                                            ? <Loader2 size={12} className="animate-spin" />
+                                            : <Bot size={12} />}
+                                        No me gusta este día, cambiar ejercicios
                                     </button>
+                                ) : (
+                                    <p className="text-xs text-[var(--text-secondary)] text-center">
+                                        Activa esta rutina para entrenar o cambiar los ejercicios de hoy.
+                                    </p>
                                 )}
-                                <button
-                                    type="button"
-                                    onClick={handleReshuffle}
-                                    disabled={reshuffling}
-                                    className="w-full flex items-center justify-center gap-2 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-white transition-colors disabled:opacity-60"
-                                >
-                                    {reshuffling
-                                        ? <Loader2 size={12} className="animate-spin" />
-                                        : <Bot size={12} />}
-                                    No me gusta este día, cambiar ejercicios
-                                </button>
                             </div>
                         ) : (
                             <div className="divide-y divide-[var(--border)]/50">

@@ -5,7 +5,7 @@ export function diaryProductProvider(env, request = fetch) {
         process.env.NODE_ENV === 'test' || process.env.NODE_TEST_CONTEXT) return undefined;
     return async barcode => {
         const url = new URL('https://world.openfoodfacts.org/api/v2/product/' + barcode);
-        url.searchParams.set('fields', 'product_name_es,product_name,brands,product_quantity_unit,serving_quantity_unit,serving_quantity,serving_size,nutriments');
+        url.searchParams.set('fields', 'product_name_es,product_name,brands,product_quantity_unit,serving_quantity_unit,serving_quantity,serving_size,nutrition_data_per,nutriments');
         const response = await request(url, {
             signal: AbortSignal.timeout(4800), redirect: 'error',
             headers: { Accept: 'application/json', 'User-Agent': 'NexLift/4.1 (food barcode lookup)' },
@@ -30,21 +30,28 @@ export async function lookupProduct(provider, value) {
         .filter(part => typeof part === 'string' && part.trim());
     const name = names.join(' · ').trim().slice(0, 120);
     const units = [product.product_quantity_unit, product.serving_quantity_unit];
-    const isLiquid = units.some(unit => LIQUID_UNIT_RE.test(unit ?? ''));
+    const isLiquid = units.some(unit => LIQUID_UNIT_RE.test(unit ?? ''))
+        || String(product.nutrition_data_per || '').trim().toLowerCase() === '100ml';
 
-    // Para líquidos, exige valores explícitos por 100 ml (nunca asume 100 g == 100 ml).
-    const suffix = isLiquid ? '100ml' : '100g';
-    const fields = [`energy-kcal_${suffix}`, `proteins_${suffix}`, `carbohydrates_${suffix}`, `fat_${suffix}`];
-    const numbers = fields.map(field => {
-        const val = product.nutriments?.[field];
-        return typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : null;
-    });
+    const readMetricSet = (suffix) => {
+        const keys = [`energy-kcal_${suffix}`, `proteins_${suffix}`, `carbohydrates_${suffix}`, `fat_${suffix}`];
+        const values = keys.map(field => {
+            const val = product.nutriments?.[field];
+            return typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : null;
+        });
+        const raw = keys.map(field => product.nutriments?.[field]);
+        return { values, raw };
+    };
+
+    // En Open Food Facts muchos líquidos guardan valores por 100 ml en *_100ml o en *_100g cuando nutrition_data_per === '100ml'.
+    let { values: numbers, raw: rawValues } = readMetricSet(isLiquid ? '100ml' : '100g');
+    if (isLiquid && numbers.every(val => val == null) && String(product.nutrition_data_per || '').trim().toLowerCase() === '100ml') {
+        ({ values: numbers, raw: rawValues } = readMetricSet('100g'));
+    }
     const missing = nutrients.filter((_, index) => numbers[index] == null);
 
-    // Si no tiene nombre, o es líquido sin ningún dato por 100 ml, o falta todo, mandar a captura de etiqueta.
+    // Si no tiene nombre, o es líquido sin ningún dato verificable por 100 ml, o falta todo, mandar a captura de etiqueta.
     if (!name || missing.length === nutrients.length) return { barcode, name, match: null };
-    // Si es un producto con algún campo inválido (negativo/NaN) o incompleto en 100g sin energía ni macros completos:
-    const rawValues = fields.map(field => product.nutriments?.[field]);
     if (rawValues.some(val => val != null && (!Number.isFinite(val) || val < 0))) return { barcode, name, match: null };
 
     const servingQty = Number(product.serving_quantity);
@@ -58,7 +65,10 @@ export async function lookupProduct(provider, value) {
             ...(missing.length ? { missingNutrients: missing } : {}),
             ...Object.fromEntries(nutrients.map((key, index) => [key, numbers[index] ?? 0])),
         };
-        const { meal, grams, foodKey, ...match } = diaryEntry(entryInput);
+        const match = { ...diaryEntry(entryInput) };
+        delete match.meal;
+        delete match.grams;
+        delete match.foodKey;
         if (hasServing) {
             match.portionGrams = servingQty;
             match.portionLabel = product.serving_size

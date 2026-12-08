@@ -15,7 +15,11 @@ async function resolveOrGenerateAiRoutineDay(routine, profile) {
     // 14 días de sobra para cubrir la ventana de 7 días de la cuota semanal
     // incluso con el split más frecuente (6x/semana) que este proyecto ofrece.
     const recentDays = existingToday ? [] : await prisma.routineDay.findMany({
-        where: { routineId: routine.id, isRestDay: false },
+        where: {
+            routineId: routine.id,
+            isRestDay: false,
+            exercises: { some: { workoutLogs: { some: {} } } }
+        },
         orderBy: { dayName: 'desc' },
         take: 14
     });

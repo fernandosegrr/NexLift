@@ -237,39 +237,41 @@ test('5.3 real Edge mounts actual Workout: ignore/apply/override, complete RIR, 
         const evaluate = async expression => { const r = await page.command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails)); return r.result?.value; };
         try {
             await page.command('Page.navigate', { url: origin + '/test/phase53-harness.html' });
-            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 1 peso\"]') && document.body.textContent.includes('Sugerido: 82.5 kg × 8')"), 'actual Workout inter suggestion ready');
+            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 1 peso\"]') && document.body.textContent.includes('Sugerido: 85 kg × 9')"), 'actual Workout inter suggestion ready');
             assert.equal(await evaluate("document.querySelector('[aria-label=\"Serie 1 peso\"]').value"), '');
             assert.equal(await evaluate('window.phase53.suggestionLogs.length'), 0);
-            await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Sugerido 82.5')).click()");
-            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 1 peso\"]').value==='82.5'"), 'manual row apply');
-            await evaluate("window.phase53.input('Serie 1 peso','80');window.phase53.input('Serie 1 reps','8')");
-            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 1 peso\"]').value==='80' && document.querySelector('[aria-label=\"Serie 1 reps\"]').value==='8'"), 'manual values committed');
+            await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Sugerido 85')).click()");
+            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 1 peso\"]').value==='85'"), 'manual row apply');
+            await evaluate("window.phase53.input('Serie 1 peso','80');window.phase53.input('Serie 1 reps','6')");
+            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 1 peso\"]').value==='80' && document.querySelector('[aria-label=\"Serie 1 reps\"]').value==='6'"), 'manual values committed');
             await evaluate("document.querySelector('[aria-label=\"RIR 0\"]').click()");
             await evaluate("document.querySelector('[aria-label=\"Marcar serie 1 completada\"]').click()");
             await waitForState(() => evaluate("!!document.querySelector('[aria-label=\"Serie 1 completada\"]')"), 'first series completed');
             // Received page always passes weightR/repsR, including empty strings
             // for a bilateral form. Effective minima are then zero: preserve
             // that observed abstention, do not silently repair a UI policy.
-            assert.equal(old.effectiveWorkoutSet({ weight: 80, reps: 8, weightRight: '', repsRight: '', rir: 0 }).weight, 0);
+            assert.equal(old.effectiveWorkoutSet({ weight: 80, reps: 6, weightRight: '', repsRight: '', rir: 0 }).weight, 0);
             assert.equal(await evaluate("document.querySelector('[aria-label=\"Serie 2 peso\"]').value"), '');
             await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Bilateral').click()");
             await waitForState(() => evaluate("!!document.querySelector('[aria-label=\"Serie 1 peso derecho\"]')"), 'unilateral controls committed');
-            await evaluate("window.phase53.input('Serie 1 peso derecho','80');window.phase53.input('Serie 1 reps derechas','8')");
-            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 2 peso izquierdo\"]').value==='70' && document.querySelector('[aria-label=\"Serie 2 reps izquierdas\"]').value==='10' && document.querySelector('[aria-label=\"Serie 2 peso derecho\"]').value==='70'"), 'actual intra backoff autofill');
+            await evaluate("window.phase53.input('Serie 1 peso derecho','80');window.phase53.input('Serie 1 reps derechas','6')");
+            await waitForState(() => evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Aplicar S2') && document.body.textContent.includes('Sugerido 75×8')"), 'actual intra backoff recommendation');
+            await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Aplicar S2').click()");
+            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 2 peso izquierdo\"]').value==='75' && document.querySelector('[aria-label=\"Serie 2 reps izquierdas\"]').value==='8' && document.querySelector('[aria-label=\"Serie 2 peso derecho\"]').value==='75'"), 'actual intra backoff applied');
             assert.equal(await evaluate('window.phase53.writes.length'), 0);
-            await waitForState(() => evaluate("Object.keys(localStorage).some(k=>k.startsWith('nexlift_draft_v2:') && (localStorage.getItem(k)||'').includes('70'))"), 'draft persisted without confirmed write');
+            await waitForState(() => evaluate("Object.keys(localStorage).some(k=>k.startsWith('nexlift_draft_v2:') && (localStorage.getItem(k)||'').includes('75'))"), 'draft persisted without confirmed write');
             await page.command('Page.reload');
-            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 1 peso\"]')?.value==='80' && document.querySelector('[aria-label=\"Serie 2 peso\"]')?.value==='70'"), 'draft restored after reload');
+            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 1 peso\"]')?.value==='80' && document.querySelector('[aria-label=\"Serie 2 peso\"]')?.value==='75'"), 'draft restored after reload');
             assert.equal(await evaluate('window.phase53.writes.length'), 0);
-            assert.equal(await evaluate("document.querySelector('[aria-label=\"Serie 2 reps\"]').value"), '10');
+            assert.equal(await evaluate("document.querySelector('[aria-label=\"Serie 2 reps\"]').value"), '8');
             await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Bilateral').click()");
-            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 2 peso derecho\"]')?.value==='70'"), 'preserved right-side draft after reload');
+            await waitForState(() => evaluate("document.querySelector('[aria-label=\"Serie 2 peso derecho\"]')?.value==='75'"), 'preserved right-side draft after reload');
             // Persisted completed first row + explicit RIR second row and save
             // exercise follow the real page's normal handler, not a test clone.
             await evaluate("document.querySelectorAll('[aria-label=\"RIR 2\"]')[1].click()");
             await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Guardar y finalizar')).click()");
             await waitForState(() => evaluate('window.phase53.writes.length===1'), 'real Workout save');
-            const saved = await evaluate('window.phase53.writes[0]'); assert.deepEqual(saved.sets.map(s => [s.weight, s.reps, s.rpe]), [[80, 8, 10], [70, 10, 8]]);
+            const saved = await evaluate('window.phase53.writes[0]'); assert.deepEqual(saved.sets.map(s => [s.weight, s.reps, s.rpe]), [[80, 6, 10], [75, 8, 8]]);
             assert(!JSON.stringify(saved).includes('explanation'));
         } catch (error) {
             const diagnostic = await evaluate("({body:document.body.textContent,inputs:[...document.querySelectorAll('input')].map(i=>({label:i.getAttribute('aria-label'),value:i.value})),writes:window.phase53?.writes,logs:window.phase53?.suggestionLogs,storage:Object.fromEntries(Object.keys(localStorage).filter(k=>!k.includes('token')).map(k=>[k,localStorage.getItem(k)]))})").catch(e => ({ error: e.message }));

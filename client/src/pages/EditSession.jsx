@@ -109,8 +109,26 @@ function EditSessionPage() {
     }
 
     async function saveChanges() {
+        const hasInvalidNumbers = sets.some(s => {
+            if (s.weight === '' && s.reps === '') return false;
+            const w = parseFloat(s.weight);
+            const r = parseInt(s.reps, 10);
+            if (!Number.isFinite(w) || w <= 0 || !Number.isFinite(r) || r <= 0) return true;
+            if (isUnilateral && (s.weightR || s.weightRight !== '' || s.repsRight !== '')) {
+                const wr = parseFloat(s.weightRight);
+                const rr = parseInt(s.repsRight, 10);
+                if (s.weightRight !== '' && (!Number.isFinite(wr) || wr <= 0)) return true;
+                if (s.repsRight !== '' && (!Number.isFinite(rr) || rr <= 0)) return true;
+            }
+            return false;
+        });
+        if (hasInvalidNumbers) {
+            toast.error('Ingresa pesos y reps mayores a 0');
+            return;
+        }
+
         const validSets = sets
-            .filter(s => s.weight !== '' && s.reps !== '')
+            .filter(s => s.weight !== '' && s.reps !== '' && parseFloat(s.weight) > 0 && parseInt(s.reps, 10) > 0)
             .map(s => {
                 const setData = {
                     ...(conflictResolutionEnabled ? { id: s.id } : {}),
@@ -131,7 +149,7 @@ function EditSessionPage() {
             return;
         }
         if (validSets.some(s => s.rpe == null)) {
-            toast.error('Marca el RIR (0–3) en cada serie');
+            toast.error('Marca el RIR en cada serie');
             return;
         }
 
@@ -254,10 +272,21 @@ function EditSessionPage() {
                         className="block w-full p-3 rounded-lg bg-[var(--bg-card)] border border-[var(--border)]" />
                 </label>}
                 <div className="bg-[var(--bg-card)] rounded-xl p-4 mb-4 border border-[var(--border)]">
-                    <h2 className="font-bold text-lg">{session?.exercise?.name}</h2>
-                    <p className="text-sm text-[var(--text-secondary)] capitalize">
-                        {sessionDayLabel}
-                    </p>
+                    <div className="flex items-start justify-between gap-2">
+                        <div>
+                            <h2 className="font-bold text-lg">{session?.exercise?.name}</h2>
+                            <p className="text-sm text-[var(--text-secondary)] capitalize">
+                                {sessionDayLabel}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setIsUnilateral(v => !v)}
+                            className={`text-xs px-2.5 py-1.5 rounded-lg border font-medium ${isUnilateral ? 'bg-orange-500/15 border-orange-500/40 text-orange-300' : 'bg-[var(--bg-dark)] border-[var(--border)] text-[var(--text-secondary)]'}`}
+                        >
+                            {isUnilateral ? 'Unilateral' : 'Bilateral'}
+                        </button>
+                    </div>
                     <button
                         type="button"
                         onClick={handleDownloadPdf}

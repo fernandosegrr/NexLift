@@ -299,9 +299,15 @@ export function resolveExerciseLoadStep(params: {
     }
 
     const equip = (config?.equipment || '').toLowerCase();
-    const isCable = equip.includes('polea') || equip.includes('cable') || CABLE_OR_PULLEY_RE.test(exerciseName);
-    const isDumbbell = equip.includes('mancuerna') || equip.includes('dumbbell')
-        || (LIGHT_DUMBBELL_OR_ISOLATION_RE.test(exerciseName) && !BARBELL_OR_HEAVY_MACHINE_RE.test(exerciseName) && !isCable);
+    const explicitDumbbell = /\b(dumbbell|mancuerna)\b/.test(equip);
+    const explicitCable = /\b(cable|polea|pulley)\b/.test(equip);
+    const explicitBarbellOrMachine = /\b(barbell|barra|machine|m[aá]quina|smith|hammer|plate)\b/.test(equip);
+
+    const hasExplicitNameCable = /\b(polea|cable|pulley|jal[oó]n|pulldown|pull\s*over|cruces|face\s*pull)\b/i.test(exerciseName);
+    const hasDumbbellName = /\b(mancuerna|mancuernas|dumbbell|db)\b/i.test(exerciseName);
+    const isCable = explicitCable || (!explicitDumbbell && !explicitBarbellOrMachine && (hasExplicitNameCable || (!hasDumbbellName && CABLE_OR_PULLEY_RE.test(exerciseName))));
+    const isDumbbell = explicitDumbbell
+        || (!explicitCable && !explicitBarbellOrMachine && (hasDumbbellName || (LIGHT_DUMBBELL_OR_ISOLATION_RE.test(exerciseName) && !BARBELL_OR_HEAVY_MACHINE_RE.test(exerciseName) && !isCable)));
     const refWeight = currentWeight != null && currentWeight > 0
         ? currentWeight
         : history.observedLoads.length > 0
@@ -463,6 +469,7 @@ function extractWorkingSets(session: SmartSession | undefined, lo: number): {
 } | null {
     if (!session?.sets?.length) return null;
     const positive = session.sets
+        .filter(s => s && s.completed !== false)
         .map(effectiveWorkoutSet)
         .filter(s => s.weight > 0 && s.reps > 0);
     if (!positive.length) return null;
@@ -517,10 +524,28 @@ export function computeHypertrophySuggestion(
     const { lo, hi } = range;
     const phase = cleanPhase(options.phase);
 
-    const latest = extractWorkingSets(sessions[0], lo);
+    let latestIdx = -1;
+    let latest: ReturnType<typeof extractWorkingSets> = null;
+    for (let i = 0; i < sessions.length; i++) {
+        const candidate = extractWorkingSets(sessions[i], lo);
+        if (candidate) {
+            latestIdx = i;
+            latest = candidate;
+            break;
+        }
+    }
     if (!latest) return null;
 
-    const prev = sessions.length >= 2 ? extractWorkingSets(sessions[1], lo) : null;
+    let prev: ReturnType<typeof extractWorkingSets> = null;
+    let prevSession: HypertrophySession | undefined;
+    for (let i = latestIdx + 1; i < sessions.length; i++) {
+        const candidate = extractWorkingSets(sessions[i], lo);
+        if (candidate) {
+            prev = candidate;
+            prevSession = sessions[i];
+            break;
+        }
+    }
     const stepInfo = resolveExerciseLoadStep({
         muscleGroup: options.muscleGroup,
         exerciseName: options.exerciseName,
@@ -530,8 +555,8 @@ export function computeHypertrophySuggestion(
     });
 
     const nowRef = options.now ?? Date.now();
-    const gapDays = daysBetween(sessions[0]?.date, nowRef);
-    const prevGapDays = sessions.length >= 2 ? daysBetween(sessions[1]?.date, nowRef) : null;
+    const gapDays = daysBetween(sessions[latestIdx]?.date, nowRef);
+    const prevGapDays = prevSession ? daysBetween(prevSession.date, sessions[latestIdx]?.date) : null;
 
     const make = (weight: number, reps: number, rationale: string, projectedLandingReps: number | null = null): HypertrophySuggestion => ({
         weight: round2(weight),
@@ -640,10 +665,13 @@ export function computeHypertrophySuggestion(
         if (landing >= minSafeLanding || latest.bestReps >= hi + 6 || jumpRatio <= 0.1) {
             const suggestedReps = lo === hi ? lo : Math.max(lo, Math.min(hi - 1, Math.max(lo, landing)));
             const delta = round2(nextWeight - latest.weight);
+            const rationale = landing < lo
+                ? `Dominaste ${latest.weight} kg × ${latest.bestReps}: sube +${delta} kg a ${nextWeight} kg y apunta al suelo de ${suggestedReps} reps (aterrizaje estimado ~${Math.max(1, landing)} reps).`
+                : `Dominaste ${latest.weight} kg × ${latest.bestReps}: sube +${delta} kg a ${nextWeight} kg (aterrizaje estimado ~${suggestedReps} reps).`;
             return make(
                 nextWeight,
                 suggestedReps,
-                `Dominaste ${latest.weight} kg × ${latest.bestReps}: sube +${delta} kg a ${nextWeight} kg (aterrizaje estimado ~${suggestedReps} reps).`,
+                rationale,
                 landing,
             );
         }
@@ -715,8 +743,10 @@ export function suggestHypertrophyNextSet(
         }))
         .filter(s => s.weight > 0 && s.reps > 0);
 
-    if (!parsed.length || parsed.some(s => s.rir == null)) return null;
-    const sets = parsed as { readonly weight: number; readonly reps: number; readonly rir: number }[];
+    const sets = parsed.filter(
+        (s): s is { readonly weight: number; readonly reps: number; readonly rir: number } => s.rir != null,
+    );
+    if (!sets.length || sets.length !== parsed.length) return null;
 
     const first = sets[0]!;
     const last = sets[sets.length - 1]!;
@@ -820,20 +850,29 @@ export function suggestHypertrophyNextSet(
     }
 
     if (last.rir === 2) {
+        const expectedReps = Math.max(lo, last.reps);
         return make(
             last.weight,
-            Math.min(hi, Math.max(lo, last.reps)),
-            `Buen control (RIR 2): mantén ${last.weight} kg × ${Math.min(hi, Math.max(lo, last.reps))} reps.`,
+            expectedReps,
+            `Buen control (RIR 2): mantén ${last.weight} kg × ${expectedReps} reps.`,
         );
     }
 
-    // 6. RIR >= 3 dentro del rango: mismo peso, empujar +1 rep controlada hacia el techo
-    const pushed = Math.min(hi, last.reps + 1);
+    // 6. RIR >= 3 dentro del rango: en descarga consolida; en acumulación empuja +1 rep controlada
+    if (phase === 'deload') {
+        const targetDeloadReps = Math.min(hi, Math.max(lo, last.reps));
+        return make(
+            last.weight,
+            targetDeloadReps,
+            `Descarga controlada (RIR ${last.rir}): mantén ${last.weight} kg × ${targetDeloadReps} reps sin forzar.`,
+        );
+    }
+    const pushed = Math.max(lo, Math.min(Math.max(hi, last.reps + 1), last.reps + 1));
     return make(
         last.weight,
         pushed,
-        pushed > last.reps
+        last.reps < hi
             ? `Serie cómoda (RIR ${last.rir}): mantén ${last.weight} kg y empuja a ${pushed} reps.`
-            : `En el techo (${hi} reps) con RIR ${last.rir}: mantén ${last.weight} kg × ${hi} hoy y sube carga la próxima sesión.`,
+            : `En el techo (${last.reps} reps) con RIR ${last.rir}: mantén ${last.weight} kg × ${pushed} hoy y sube carga la próxima sesión.`,
     );
 }

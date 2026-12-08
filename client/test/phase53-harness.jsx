@@ -11,7 +11,7 @@ const user = { id: 'smart-synthetic', username: 'smart-synthetic' };
 localStorage.setItem('nexlift_token', `synthetic.${btoa(JSON.stringify({ userId: user.id }))}.synthetic`);
 localStorage.setItem('nexlift_user', JSON.stringify(user));
 const exercise = { id: 'smart-ex', name: 'Synthetic press', muscleGroup: 'Pecho', targetSets: 2, targetReps: '8-12', restSeconds: 90, isUnilateral: false };
-const history = [{ id: 'past', date: '2020-01-01T18:00:00Z', sets: [{ setNumber: 1, weight: 80, reps: 12, rpe: 9, completed: true }] }];
+const history = [{ id: 'past', date: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(), sets: [{ setNumber: 1, weight: 80, reps: 12, rpe: 9, completed: true }] }];
 window.phase53 = { writes: [], suggestionLogs: [], input(label, value) {
     const input = document.querySelector(`[aria-label="${label}"]`);
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
@@ -20,6 +20,7 @@ window.phase53 = { writes: [], suggestionLogs: [], input(label, value) {
 api.getProfile = async () => user;
 api.getRoutines = async () => [{ id: 'routine', days: [{ id: 'smart-day', dayName: 'Synthetic day', exercises: [exercise] }] }];
 api.getExerciseHistory = async () => history;
+api.getExerciseLoadConfigs = async () => ({});
 api.getGoals = async () => [];
 api.scheduleRestReminder = async () => ({});
 api.logSuggestionApplied = async (...args) => { window.phase53.suggestionLogs.push(args); };

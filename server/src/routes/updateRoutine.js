@@ -109,6 +109,9 @@ export function createUpdateRoutineHandler({ prisma, deduplicateExercises, logge
             if (!existingRoutine) {
                 return res.status(404).json({ error: 'Routine not found' });
             }
+            if (existingRoutine.name === 'ARCHIVED_HISTORY_DO_NOT_DELETE') {
+                return res.status(403).json({ error: 'El historial archivado es de solo lectura' });
+            }
 
             validateStructure(rawDays);
 
@@ -265,7 +268,8 @@ export function createUpdateRoutineHandler({ prisma, deduplicateExercises, logge
 
                         for (let j = 0; j < day.exercises.length; j++) {
                             const ex = day.exercises[j];
-                            const normalizedName = normalizeExerciseName(ex.name);
+                            const displayName = String(ex.name || '').trim() || ex.name;
+                            const normalizedName = normalizeExerciseName(displayName);
                             const cleanTargetSets = ex.targetSets;
 
                             if (ex.id) {
@@ -292,7 +296,7 @@ export function createUpdateRoutineHandler({ prisma, deduplicateExercises, logge
                                         const archivedEx = await tx.exercise.findFirst({
                                             where: {
                                                 routineDayId: binId,
-                                                name: normalizedName,
+                                                name: { equals: displayName, mode: 'insensitive' },
                                                 routineDay: { routine: { userId: req.userId } }
                                             }
                                         });
@@ -302,6 +306,7 @@ export function createUpdateRoutineHandler({ prisma, deduplicateExercises, logge
                                                 where: ownedExerciseWhere(archivedEx.id, binId),
                                                 data: {
                                                     routineDayId: dayId,
+                                                    name: displayName,
                                                     muscleGroup: ex.muscleGroup,
                                                     targetSets: cleanTargetSets,
                                                     targetReps: ex.targetReps,
@@ -316,7 +321,7 @@ export function createUpdateRoutineHandler({ prisma, deduplicateExercises, logge
                                             await tx.exercise.create({
                                                 data: {
                                                     routineDayId: dayId,
-                                                    name: normalizedName,
+                                                    name: displayName,
                                                     muscleGroup: ex.muscleGroup,
                                                     targetSets: cleanTargetSets,
                                                     targetReps: ex.targetReps,
@@ -335,7 +340,7 @@ export function createUpdateRoutineHandler({ prisma, deduplicateExercises, logge
                                 await tx.exercise.update({
                                     where: ownedExerciseWhere(ex.id, dayId),
                                     data: {
-                                        name: normalizedName,
+                                        name: displayName,
                                         muscleGroup: ex.muscleGroup,
                                         targetSets: cleanTargetSets,
                                         targetReps: ex.targetReps,

@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { shiftTrainingCivilDate } from '../../generated/training.cjs';
 import { readCheckin, withCheckinLock, writeCheckin } from '../bodyTracking/checkin.js';
-import { DiaryError, diaryDate, diaryDay, diaryEntry, diaryPreferences, energySurvey, grams, sections, strengthBurnInput, walkActivity } from './validation.js';
+import { DiaryError, diaryDate, diaryDay, diaryEntry, diaryPreferences, energySurvey, grams, meals, nutrients, sections, strengthBurnInput, walkActivity } from './validation.js';
 import { analyzeDiaryPhoto } from './photoAnalysis.js';
 import { diaryNutrition, loadCatalogMap, mealDraft, mealSnapshots } from './meal.js';
 import {
@@ -30,17 +30,47 @@ const getDay = (db, userId, date) => db.diaryDay.findUnique({
     where: { userId_date: { userId, date } }, include: { entries },
 });
 
-async function readDiary(db, userId, date) {
+async function readDiary(db, userId, date, capabilities = {}) {
     const monday = mondayOf(date);
-    const [day, preferences, checkin, week] = await Promise.all([
+    const prevDate = shiftTrainingCivilDate(date, -1);
+    const recentSince = shiftTrainingCivilDate(date, -30);
+    const [day, prevDay, preferences, checkin, week, recentRows] = await Promise.all([
         getDay(db, userId, date),
+        db.diaryDay.findUnique({
+            where: { userId_date: { userId, date: prevDate } },
+            select: { entries: { select: { meal: true } } },
+        }),
         db.diaryPreferences.findUnique({ where: { userId } }),
         readCheckin(db, userId, date),
         db.diaryDay.findMany({
             where: { userId, date: { gte: monday, lte: shiftTrainingCivilDate(monday, 6) } },
             select: { date: true, closed: true, _count: { select: { entries: true } } },
         }),
+        db.diaryEntry?.findMany?.({
+            where: { day: { userId, date: { gte: recentSince } } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            take: 60,
+            select: {
+                name: true, grams: true, baseGrams: true, foodKey: true, source: true, barcode: true,
+                basisUnit: true, portionLabel: true, portionQuantity: true, preparation: true,
+                sourceVersion: true, externalId: true, missingNutrients: true,
+                kcal: true, protein: true, carbs: true, fat: true,
+            },
+        }) ?? [],
     ]);
+    const recentFoods = [];
+    const seenRecent = new Set();
+    for (const row of recentRows) {
+        const key = row.foodKey || `${row.source || 'manual'}:${row.name.trim().toLowerCase()}`;
+        if (seenRecent.has(key)) continue;
+        seenRecent.add(key);
+        recentFoods.push(row);
+        if (recentFoods.length >= 12) break;
+    }
+    const previousMeals = Object.fromEntries(meals.map(m => [m, 0]));
+    for (const entry of prevDay?.entries ?? []) {
+        if (entry.meal in previousMeals) previousMeals[entry.meal] += 1;
+    }
     const { waterMl, steps, notes, supplements, closed } = day ?? emptyDay;
     const { cupMl, kcal, protein, carbs, fat, sections: visible } = preferences ?? defaultPreferences;
     const confirmed = day?.entries ?? [];
@@ -52,8 +82,12 @@ async function readDiary(db, userId, date) {
             consumedKcal: nutrition.kcal,
             hasEntries: confirmed.length > 0,
             steps,
+            aiAvailable: capabilities.aiAvailable,
         }),
-        readUserProfileContext(db, userId, date, energyProfile),
+        readUserProfileContext(db, userId, date, energyProfile, {
+            aiAvailable: capabilities.aiAvailable,
+            photoAiAvailable: capabilities.photoAiAvailable,
+        }),
     ]);
     return {
         date,
@@ -61,6 +95,8 @@ async function readDiary(db, userId, date) {
         preferences: { cupMl, kcal, protein, carbs, fat, sections: visible, energyProfile },
         activity,
         profileContext,
+        recentFoods,
+        previousDay: { date: prevDate, meals: previousMeals, totalEntries: prevDay?.entries?.length ?? 0 },
         week: week.map(row => ({ date: row.date, closed: row.closed, entries: row._count.entries })),
     };
 }
@@ -121,9 +157,13 @@ export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider
             res.status(500).json({ error: 'No se pudo consultar el catálogo de alimentos.' });
         }
     };
+    const capabilities = {
+        aiAvailable: Boolean(diaryEnergyProvider),
+        photoAiAvailable: Boolean(diaryPhotoProvider),
+    };
     const write = action => handle((req, userId, date) => withCheckinLock(prisma, userId, async tx => {
         await action(tx, req, userId, date, await getDay(tx, userId, date));
-        return readDiary(tx, userId, date);
+        return readDiary(tx, userId, date, capabilities);
     }));
 
     // Rutas de catálogo indexado y paginado (registradas ANTES de /api/diary/:date)
@@ -154,10 +194,10 @@ export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider
     }));
 
     app.get('/api/diary/:date', authMiddleware, handle((_req, userId, date) =>
-        prisma.$transaction(db => readDiary(db, userId, date), { isolationLevel: 'RepeatableRead' })));
+        prisma.$transaction(db => readDiary(db, userId, date, capabilities), { isolationLevel: 'RepeatableRead' })));
 
-    app.get('/api/diary/:date/trends', authMiddleware, handle((_req, userId, date) =>
-        prisma.$transaction(db => diaryTrends(db, userId, date), { isolationLevel: 'RepeatableRead' })));
+    app.get('/api/diary/:date/trends', authMiddleware, handle((req, userId, date) =>
+        prisma.$transaction(db => diaryTrends(db, userId, date, { days: req.query?.days }), { isolationLevel: 'RepeatableRead' })));
 
     app.post('/api/diary/:date/energy-estimate', authMiddleware, handle(async (req, userId, date) => {
         const survey = energySurvey(req.body);
@@ -187,8 +227,10 @@ export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider
         await deleteWalkSession(db, userId, date, req.params.id, { subtractSteps });
     }));
 
-    app.put('/api/diary/:date/activity/:type/:id', authMiddleware, write((db, req, userId, date) =>
-        updateDuration(db, userId, date, req.params.type, req.params.id, req.body)));
+    app.put('/api/diary/:date/activity/:type/:id', authMiddleware, write(async (db, req, userId, date) => {
+        const prefs = await db.diaryPreferences?.findUnique?.({ where: { userId }, select: { energyProfile: true } });
+        await updateDuration(db, userId, date, req.params.type, req.params.id, req.body, prefs?.energyProfile ?? null);
+    }));
 
     app.put('/api/diary/:date/preferences', authMiddleware, write(async (db, req, userId) => {
         const data = diaryPreferences(req.body);
@@ -269,6 +311,87 @@ export function registerRoutes(app, { prisma, authMiddleware, diaryPhotoProvider
             count: 1,
             snapshots: () => [{ ...data, source: data.source ?? (data.foodKey ? 'catalog' : 'manual') }],
         });
+    }));
+
+    app.post('/api/diary/:date/copy-previous', authMiddleware, write(async (db, req, userId, date, day) => {
+        editable(day);
+        const targetMeal = req.body?.meal ?? null;
+        if (targetMeal != null && !meals.includes(targetMeal)) throw new DiaryError('Comida inválida.');
+        const sourceDate = req.body?.sourceDate ? diaryDate(req.body.sourceDate) : shiftTrainingCivilDate(date, -1);
+        if (sourceDate === date) throw new DiaryError('Elige una fecha distinta al día actual.');
+        const sourceDay = await getDay(db, userId, sourceDate);
+        const sourceEntries = (sourceDay?.entries ?? []).filter(entry => !targetMeal || entry.meal === targetMeal);
+        if (!sourceEntries.length) throw new DiaryError('No hay alimentos registrados en el día anterior para copiar.', 404);
+        if ((day?.entries.length ?? 0) + sourceEntries.length > 200) throw new DiaryError('El día admite hasta 200 alimentos.');
+        const current = day ?? await db.diaryDay.create({ data: { userId, date, supplements: [] } });
+        const nonce = randomUUID();
+        await db.diaryEntry.createMany({
+            data: sourceEntries.map((row, index) => ({
+                id: 'd_' + digest([userId, nonce, index]),
+                dayId: current.id,
+                meal: row.meal,
+                name: row.name,
+                grams: row.grams,
+                baseGrams: row.baseGrams,
+                foodKey: row.foodKey,
+                source: row.source,
+                barcode: row.barcode,
+                basisUnit: row.basisUnit,
+                portionLabel: row.portionLabel,
+                portionQuantity: row.portionQuantity,
+                preparation: row.preparation,
+                sourceVersion: row.sourceVersion,
+                externalId: row.externalId,
+                missingNutrients: row.missingNutrients,
+                kcal: row.kcal,
+                protein: row.protein,
+                carbs: row.carbs,
+                fat: row.fat,
+            })),
+        });
+    }));
+
+    app.put('/api/diary/:date/entries/:entryId', authMiddleware, write(async (db, req, _userId, _date, day) => {
+        editable(day);
+        const id = entryId(req);
+        const current = day?.entries.find(row => row.id === id);
+        if (!current) throw new DiaryError('Alimento no encontrado.', 404);
+        const body = req.body ?? {};
+        const patch = {};
+        if (Object.hasOwn(body, 'meal')) {
+            if (!meals.includes(body.meal)) throw new DiaryError('Comida inválida.');
+            patch.meal = body.meal;
+        }
+        if (Object.hasOwn(body, 'grams')) patch.grams = grams(body.grams);
+        if (Object.hasOwn(body, 'portionLabel')) {
+            if (body.portionLabel === null) patch.portionLabel = null;
+            else if (typeof body.portionLabel === 'string' && body.portionLabel.trim() && body.portionLabel.length <= 120) {
+                patch.portionLabel = body.portionLabel.trim();
+            } else throw new DiaryError('Etiqueta de porción inválida.');
+        }
+        if (Object.hasOwn(body, 'portionQuantity')) {
+            if (body.portionQuantity === null) patch.portionQuantity = null;
+            else if (typeof body.portionQuantity === 'number' && Number.isFinite(body.portionQuantity) && body.portionQuantity > 0 && body.portionQuantity <= 10000) {
+                patch.portionQuantity = body.portionQuantity;
+            } else throw new DiaryError('Cantidad de porción inválida.');
+        }
+        if (!current.foodKey && (Object.hasOwn(body, 'name') || Object.hasOwn(body, 'baseGrams') || nutrients.some(k => Object.hasOwn(body, k)))) {
+            const validated = diaryEntry({
+                meal: patch.meal ?? current.meal,
+                name: Object.hasOwn(body, 'name') ? body.name : current.name,
+                grams: patch.grams ?? current.grams,
+                baseGrams: Object.hasOwn(body, 'baseGrams') ? body.baseGrams : current.baseGrams,
+                source: current.source ?? 'manual',
+                ...(current.barcode ? { barcode: current.barcode } : {}),
+                ...(current.basisUnit ? { basisUnit: current.basisUnit } : {}),
+                ...Object.fromEntries(nutrients.map(k => [k, Object.hasOwn(body, k) ? body[k] : current[k]])),
+            });
+            patch.name = validated.name;
+            patch.baseGrams = validated.baseGrams;
+            for (const k of nutrients) patch[k] = validated[k];
+        }
+        if (!Object.keys(patch).length) throw new DiaryError('Sin cambios para guardar.');
+        await db.diaryEntry.update({ where: { id: current.id }, data: patch });
     }));
 
     app.put('/api/diary/:date/entries/:entryId/portion', authMiddleware, write(async (db, req, _userId, _date, day) => {

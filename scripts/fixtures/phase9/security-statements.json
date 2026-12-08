@@ -210,5 +210,156 @@
     "sha256": "a4bb1b133ab2c049de27923b615c27f4dbde6d3779fd534e9e7f0ec31e375ac5",
     "reason": "fixed error category excludes provider secrets",
     "regressions": "phase9-security, phase9.integration, phase7-notifications, client security rest cancellation"
+  },
+  {
+    "file": "server/src/modules/training/routes.js",
+    "key": {
+      "route": "/api/stats/overview",
+      "method": "app.get"
+    },
+    "receivedSha256": "4e784b039fc0503b56e0b4a48800d5f0eef6bbf3c07cede68a19331841a36ae5",
+    "sha256": "5c053e5d482b6c13126c91b1cb854b295d6ab1636bd33c4acc57f5f3a1ce610b",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/training/routes.js",
+    "key": {
+      "route": "/api/stats/consistency",
+      "method": "app.get"
+    },
+    "receivedSha256": "94c4d62b65ddaf6eb8ef285c78251be6d43616912bccc7eb2667fce0e6a9701d",
+    "sha256": "2889519c45c7ce8dd51321c48784a0fc92abcd40a8596e6ad548520a5328b839",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/training/routes.js",
+    "key": {
+      "route": "/api/stats/progress/:exerciseName",
+      "method": "app.get"
+    },
+    "receivedSha256": "b05be119da18ac749443bd19a6b18bc6c735967ed96b22e4d4a9a0ff6dc8f631",
+    "sha256": "6dd7ab9322d6f22263193030d5834d09b97017c3ab58d79fab4c0a605779cc8f",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/training/routes.js",
+    "key": {
+      "route": "/api/stats/home",
+      "method": "app.get"
+    },
+    "receivedSha256": "60d3a0bb1e0a78ef0ca16b9d500eba37b9e624e928fe08642c6d43e9c5eb0d98",
+    "sha256": "da56dbb4647ceae178845f18dae285cea05844f62ce8901f6fc917e454b518ea",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/training/routes.js",
+    "key": {
+      "route": "/api/stats/progress-page",
+      "method": "app.get"
+    },
+    "receivedSha256": "60dec381322acee5579d445578f379caa4cd0e1a3df347c486f9cafce1b672b6",
+    "sha256": "3a1505ac65ab955fd3fad35f31dfa060e3af0ed18bd5d4d399afc4132f249b0b",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/shortcuts/routes.js",
+    "key": {
+      "route": "/api/shortcuts/next-set",
+      "method": "app.get"
+    },
+    "receivedSha256": "3a1e4ce6fa2262027869b5921e07b3abaabdc68bc3a89e5d580f8b9133fba25b",
+    "sha256": "f8f071b669faace0d0eb1fa4f96a5fcd7abdea5cdd53e02bb76a26f4407e5c0e",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/bodyTracking/routes.js",
+    "key": {
+      "route": "/api/body/logs",
+      "method": "app.get"
+    },
+    "receivedSha256": "2caf881def08c694c21ebc916de67d47ec27f4ea3f89147172df2cdda7fda638",
+    "sha256": "552ab461da041e191b3e08adc05f2809986c4986c4d6d26b542d7e47faf96d2e",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/bodyTracking/routes.js",
+    "key": {
+      "route": "/api/body/log",
+      "method": "app.post"
+    },
+    "receivedSha256": "1927ba8b58e842d430054b6047dd47b3e814a9ebd2743155ad061a89fd682a39",
+    "sha256": "861abb2135894fd1554df82fa3e1068b03db81549d3320a84ec36a89cd2be1ce",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/bodyTracking/routes.js",
+    "key": {
+      "route": "/api/body",
+      "method": "app.get"
+    },
+    "receivedSha256": "75888850248bb2aca823e9944549eb7466db7e278dc93fbd0c10489473875344",
+    "sha256": "9cb204773e67b8fdd42c3a974a1aeaaca3d731fb1af84848c6d6986a625acf3b",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/goals/routes.js",
+    "key": {
+      "route": "/api/goals",
+      "method": "app.post"
+    },
+    "receivedSha256": "4161cd9a6a3b56d8a1c6fe5f0e423827b8bfd81d6168d65154807e4150032adf",
+    "sha256": "6b9c8ae1ac2c7756a9c38cb124b02bf256fe79aba5f6c5c9d5d6e8e48b840581",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/goals/routes.js",
+    "key": {
+      "route": "/api/goals/:id/weeks",
+      "method": "app.put"
+    },
+    "receivedSha256": "9800b50a802bfd1ff262b8839679a83409e4547b92ce991094e05a1922632e66",
+    "sha256": "a0cd79f336aec5bcf0fd7b37c300b762d4d9b598e71203b788f4988ec55165f6",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/bodyTracking/validation.js",
+    "key": {
+      "variable": "BODY_METRIC_RANGES"
+    },
+    "receivedSha256": "b22a4f4aa0bb4b89d6c2e6b3114c9b9ae94387475bf2792a4cfe69c1596962e9",
+    "sha256": "cd0df23836c1ce42cac27fe11b815a23a747d790bc85dd635ff06fa4799fdd87",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/ai/service.js",
+    "key": {
+      "function": "resolveOrGenerateAiRoutineDay"
+    },
+    "receivedSha256": "e273f378794d30ac03d95c3c5ec3ea494a344a438efdb3f98f2b5d4e962510a4",
+    "sha256": "e1ef074124e30be0b89704356bd920588e4d1e9e1f327d2ceb6588e6b27ebdf8",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
+  },
+  {
+    "file": "server/src/modules/training/service.js",
+    "key": {
+      "function": "maybeEvaluateAdaptiveDeload"
+    },
+    "receivedSha256": "a94a66291754b14d50d4be2006489f58b7e809f421d615a672110b19ffd15b9f",
+    "sha256": "1a5d4784ab904da14f6dc29c7cb9a16447a40d792832fa60694d3d09a837aa77",
+    "reason": "audit remediation: hypertrophy loading, stats/home telemetry, body validation, AI rest/quota filter, goal bounds",
+    "regressions": "smart-loading, training-analysis, phase7-http, audit-api, energyEngine"
   }
 ]

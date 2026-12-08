@@ -1,13 +1,16 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-export function useRestTimer(onStop?: () => void): { secondsLeft: number | null; isDone: boolean; start: (seconds: number) => void; stop: () => void } {
+export function useRestTimer(onStop?: () => void): {
+    secondsLeft: number | null;
+    isDone: boolean;
+    start: (seconds: number) => void;
+    adjust: (deltaSeconds: number) => void;
+    stop: () => void;
+} {
     const [secondsLeft, setSecondsLeft] = useState<number | null>(null); // null = sin temporizador activo
     const [isDone, setIsDone] = useState(false);
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-    // Timestamp absoluto de fin, no un contador de ticks: los navegadores
-    // móviles pausan/limitan setInterval en segundo plano, así que un contador
-    // que solo resta 1 por tick se queda "congelado" en vez de reflejar el
-    // tiempo real transcurrido al volver. Con un endTime fijo, recalculamos
-    // contra Date.now() en cada tick y también al recuperar foco/visibilidad.
+    const onStopRef = useRef(onStop);
+    onStopRef.current = onStop;
     const endTimeRef = useRef<number | null>(null);
 
     const clear = useCallback((): void => {
@@ -19,7 +22,7 @@ export function useRestTimer(onStop?: () => void): { secondsLeft: number | null;
 
     const recompute = useCallback((): void => {
         if (endTimeRef.current === null) return;
-        const remaining = Math.max(0, Math.round((endTimeRef.current - Date.now()) / 1000));
+        const remaining = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
         if (remaining <= 0) {
             const wasRunning = endTimeRef.current !== null;
             clear();
@@ -42,13 +45,21 @@ export function useRestTimer(onStop?: () => void): { secondsLeft: number | null;
         intervalRef.current = setInterval(recompute, 1000);
     }, [clear, recompute]);
 
+    const adjust = useCallback((deltaSeconds: number): void => {
+        if (endTimeRef.current === null) return;
+        const nextEnd = Math.max(Date.now() + 1000, endTimeRef.current + deltaSeconds * 1000);
+        endTimeRef.current = nextEnd;
+        setSecondsLeft(Math.max(1, Math.ceil((nextEnd - Date.now()) / 1000)));
+    }, []);
+
     const stop = useCallback((): void => {
+        const wasActive = endTimeRef.current !== null;
         clear();
         endTimeRef.current = null;
         setSecondsLeft(null);
         setIsDone(false);
-        onStop?.();
-    }, [clear, onStop]);
+        if (wasActive) onStopRef.current?.();
+    }, [clear]);
 
     // Al volver de segundo plano (app minimizada, pantalla bloqueada, cambio de
     // pestaña), recalcula de inmediato en vez de esperar al siguiente tick del
@@ -70,6 +81,6 @@ export function useRestTimer(onStop?: () => void): { secondsLeft: number | null;
     // Limpieza al desmontar
     useEffect(() => clear, [clear]);
 
-    return { secondsLeft, isDone, start, stop };
+    return { secondsLeft, isDone, start, adjust, stop };
 }
 

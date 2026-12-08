@@ -3,7 +3,7 @@ import { readDatedCollection } from '../features/remoteViews';
 import RemoteStatus from '../components/ui/RemoteStatus';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { Scale, Camera, TrendingUp, Plus, X, Check, Activity, Droplet, Dumbbell, ChevronDown, ChevronUp, Flame, Waves, Heart, Bone, AlertTriangle, ArrowLeft } from 'lucide-react';
+import { Scale, Camera, TrendingUp, Plus, X, Check, Activity, Droplet, Dumbbell, ChevronDown, ChevronUp, Flame, Waves, Heart, Bone, AlertTriangle, ArrowLeft, Pencil, Trash2 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid } from 'recharts';
 import { api } from '../services/api';
 import { useToast } from '../components/ui/Toast';
@@ -106,13 +106,13 @@ function formatLocalDate(dateStr, options = { day: 'numeric', month: 'short' }) 
     return date.toLocaleDateString('es-ES', options);
 }
 
-// Color del delta: bajar peso/grasa = bueno (verde); subir músculo = bueno
+// Color neutral del delta (sin asumir objetivo único de bajar/subir peso)
 function changeColorClass(field, deltaStr) {
     const v = parseFloat(deltaStr);
     if (!Number.isFinite(v) || v === 0) return 'text-[var(--text-secondary)]';
-    if (field === 'muscleMass') return v > 0 ? 'text-green-400' : 'text-orange-400';
-    // weight, bodyFat, bmi: bajar suele ser el objetivo en tracking
-    return v < 0 ? 'text-green-400' : 'text-orange-400';
+    if (field === 'muscleMass') return v > 0 ? 'text-green-400' : 'text-[var(--text-secondary)]';
+    if (field === 'bodyFat') return v < 0 ? 'text-green-400' : 'text-orange-400';
+    return 'text-[var(--primary)]';
 }
 
 export default function BodyTracking() {
@@ -128,6 +128,9 @@ export default function BodyTracking() {
     const loadError = bodyQuery.isError || photoQuery.isError;
     // Form state - basic fields
     const [weight, setWeight] = useState('');
+    const [logDate, setLogDate] = useState(() => mexicoCityDateStr());
+    const [editingLogId, setEditingLogId] = useState(null);
+    const [deletingLogId, setDeletingLogId] = useState(null);
     const [photoPreview, setPhotoPreview] = useState(null);
     const [photoData, setPhotoData] = useState(null);
     const [note, setNote] = useState('');
@@ -147,6 +150,7 @@ export default function BodyTracking() {
     const [showAdvanced, setShowAdvanced] = useState(false);
     const [showPhotoModal, setShowPhotoModal] = useState(false);
     const [selectedPhoto, setSelectedPhoto] = useState(null);
+    const [modalPhotoError, setModalPhotoError] = useState(false);
     const [activeChart, setActiveChart] = useState('weight'); // 'weight' | 'bodyFat' | 'muscleMass'
 
 
@@ -204,6 +208,8 @@ export default function BodyTracking() {
 
     const clearForm = useCallback(() => {
         setWeight('');
+        setLogDate(mexicoCityDateStr());
+        setEditingLogId(null);
         clearPhoto();
         setNote('');
         setBmi('');
@@ -216,6 +222,42 @@ export default function BodyTracking() {
         setProtein('');
     }, [clearPhoto]);
 
+    function startEditLog(log) {
+        setEditingLogId(log.id);
+        setLogDate(toLocalDateKey(log.date));
+        setWeight(log.weight != null ? String(log.weight) : '');
+        setNote(log.note || '');
+        setBmi(log.bmi != null ? String(log.bmi) : '');
+        setBodyFat(log.bodyFat != null ? String(log.bodyFat) : '');
+        setMuscleMass(log.muscleMass != null ? String(log.muscleMass) : '');
+        setBmr(log.bmr != null ? String(log.bmr) : '');
+        setBodyWater(log.bodyWater != null ? String(log.bodyWater) : '');
+        setVisceralFat(log.visceralFat != null ? String(log.visceralFat) : '');
+        setBoneMass(log.boneMass != null ? String(log.boneMass) : '');
+        setProtein(log.protein != null ? String(log.protein) : '');
+        if ([log.bmi, log.bodyFat, log.muscleMass, log.bmr, log.bodyWater, log.visceralFat, log.boneMass, log.protein].some(v => v != null)) {
+            setShowAdvanced(true);
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function handleDeleteLog(log) {
+        if (!log?.id || deletingLogId) return;
+        if (!window.confirm('¿Eliminar este registro corporal?')) return;
+        setDeletingLogId(log.id);
+        try {
+            await api.deleteBodyLog(log.id);
+            if (editingLogId === log.id) clearForm();
+            clearHomeCache();
+            toast.success('Registro eliminado');
+            await fetchData();
+        } catch (err) {
+            toast.error(err.message || 'No se pudo eliminar');
+        } finally {
+            setDeletingLogId(null);
+        }
+    }
+
     async function handleSubmit() {
         const hasAdvanced = [bmi, bodyFat, muscleMass, bmr, bodyWater, visceralFat, boneMass, protein]
             .some(v => v !== '' && v != null);
@@ -226,32 +268,42 @@ export default function BodyTracking() {
 
         if (weight !== '') {
             const w = parseFloat(weight);
-            if (!Number.isFinite(w) || w <= 0 || w > 500) {
-                toast.error('Peso inválido (0–500 kg)');
+            if (!Number.isFinite(w) || w < 20 || w > 500) {
+                toast.error('Peso inválido (20–500 kg)');
                 return;
             }
         }
 
+        const payload = {
+            date: logDate || undefined,
+            weight: weight !== '' ? parseFloat(weight) : null,
+            note: note.trim() || null,
+            bmi: bmi !== '' ? parseFloat(bmi) : null,
+            bodyFat: bodyFat !== '' ? parseFloat(bodyFat) : null,
+            muscleMass: muscleMass !== '' ? parseFloat(muscleMass) : null,
+            bmr: bmr !== '' ? parseFloat(bmr) : null,
+            bodyWater: bodyWater !== '' ? parseFloat(bodyWater) : null,
+            visceralFat: visceralFat !== '' ? parseFloat(visceralFat) : null,
+            boneMass: boneMass !== '' ? parseFloat(boneMass) : null,
+            protein: protein !== '' ? parseFloat(protein) : null
+        };
+
         setSaving(true);
         try {
-            const result = await api.logBodyData({
-                weight: weight !== '' ? parseFloat(weight) : null,
-                photo: photoData,
-                note: note.trim() || null,
-                bmi: bmi !== '' ? parseFloat(bmi) : null,
-                bodyFat: bodyFat !== '' ? parseFloat(bodyFat) : null,
-                muscleMass: muscleMass !== '' ? parseFloat(muscleMass) : null,
-                bmr: bmr !== '' ? parseFloat(bmr) : null,
-                bodyWater: bodyWater !== '' ? parseFloat(bodyWater) : null,
-                visceralFat: visceralFat !== '' ? parseFloat(visceralFat) : null,
-                boneMass: boneMass !== '' ? parseFloat(boneMass) : null,
-                protein: protein !== '' ? parseFloat(protein) : null
-            });
-
-            if (result.photoFailed) {
-                toast.error('Datos guardados, pero la foto no se pudo subir. Intenta de nuevo.');
+            if (editingLogId) {
+                await api.updateBodyLog(editingLogId, payload);
+                toast.success('Registro actualizado');
             } else {
-                toast.success('¡Datos guardados!');
+                const result = await api.logBodyData({
+                    ...payload,
+                    photo: photoData
+                });
+
+                if (result.photoFailed) {
+                    toast.error('Datos guardados, pero la foto no se pudo subir. Intenta de nuevo.');
+                } else {
+                    toast.success('¡Datos guardados!');
+                }
             }
             clearHomeCache();
             clearForm();
@@ -450,7 +502,30 @@ export default function BodyTracking() {
                 <div className="space-y-3">
                     {/* Weight Input */}
                     <div>
-                        <label className="text-xs text-[var(--text-secondary)] block mb-1">Peso (kg)</label>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs text-[var(--text-secondary)]">
+                                {editingLogId ? 'Editando medición (kg)' : 'Peso (kg)'}
+                            </label>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="date"
+                                    value={logDate}
+                                    max={mexicoCityDateStr()}
+                                    onChange={(e) => setLogDate(e.target.value)}
+                                    aria-label="Fecha de medición"
+                                    className="bg-[var(--bg-dark)] border border-[var(--border)] rounded-lg px-2 py-1 text-xs text-white focus:border-[var(--primary)] outline-none"
+                                />
+                                {editingLogId && (
+                                    <button
+                                        type="button"
+                                        onClick={clearForm}
+                                        className="text-xs text-[var(--text-secondary)] hover:text-white underline"
+                                    >
+                                        Cancelar
+                                    </button>
+                                )}
+                            </div>
+                        </div>
                         <input
                             type="number"
                             step="0.1"
@@ -462,13 +537,13 @@ export default function BodyTracking() {
                     </div>
 
                     {/* Photo Upload */}
+                    {!editingLogId && (
                     <div>
                         <label className="text-xs text-[var(--text-secondary)] block mb-1">Foto de progreso</label>
                         <input
                             ref={fileInputRef}
                             type="file"
                             accept="image/*"
-                            capture="environment"
                             onChange={handlePhotoSelect}
                             className="hidden"
                         />
@@ -496,6 +571,7 @@ export default function BodyTracking() {
                             </button>
                         )}
                     </div>
+                    )}
 
                     {/* Note */}
                     <div>
@@ -741,6 +817,7 @@ export default function BodyTracking() {
                                     <th className="text-right pb-2 font-medium">IMC</th>
                                     <th className="text-right pb-2 font-medium">Grasa</th>
                                     <th className="text-right pb-2 font-medium">Músculo</th>
+                                    <th className="text-right pb-2 font-medium">Acciones</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -767,6 +844,25 @@ export default function BodyTracking() {
                                         <td className="py-2 text-right text-green-400">
                                             {log.muscleMass != null ? `${log.muscleMass.toFixed(1)}` : '--'}
                                         </td>
+                                        <td className="py-2 text-right whitespace-nowrap">
+                                            <button
+                                                type="button"
+                                                onClick={() => startEditLog(log)}
+                                                aria-label="Editar medición"
+                                                className="inline-flex items-center justify-center p-1.5 text-[var(--text-secondary)] hover:text-[var(--primary)]"
+                                            >
+                                                <Pencil size={13} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteLog(log)}
+                                                disabled={deletingLogId === log.id}
+                                                aria-label="Eliminar medición"
+                                                className="inline-flex items-center justify-center p-1.5 text-[var(--text-secondary)] hover:text-red-400 disabled:opacity-40"
+                                            >
+                                                <Trash2 size={13} />
+                                            </button>
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -787,7 +883,7 @@ export default function BodyTracking() {
                             <button
                                 key={photo.id}
                                 type="button"
-                                onClick={() => { setSelectedPhoto(photo); setShowPhotoModal(true); }}
+                                onClick={() => { setSelectedPhoto(photo); setModalPhotoError(false); setShowPhotoModal(true); }}
                                 className="relative aspect-square rounded-lg overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] transition-colors bg-[var(--bg-dark)]"
                             >
                                 <img
@@ -838,22 +934,25 @@ export default function BodyTracking() {
                         onClick={() => setShowPhotoModal(false)}
                     >
                         <div className="max-w-md w-full" onClick={e => e.stopPropagation()}>
-                            <img
-                                src={cloudinaryDisplay(selectedPhoto.photo)}
-                                alt="Progreso"
-                                className="w-full rounded-xl max-h-[70vh] object-contain bg-black/40"
-                                onError={(e) => {
-                                    if (e.currentTarget.dataset.retried !== '1' && selectedPhoto.photo) {
-                                        e.currentTarget.dataset.retried = '1';
-                                        e.currentTarget.src = selectedPhoto.photo;
-                                        return;
-                                    }
-                                    e.currentTarget.replaceWith(Object.assign(document.createElement('p'), {
-                                        className: 'text-center text-[var(--text-secondary)] py-12 px-4 text-sm',
-                                        textContent: 'No se pudo mostrar la imagen. Revisa la conexión o vuelve a subirla.'
-                                    }));
-                                }}
-                            />
+                            {modalPhotoError ? (
+                                <p className="text-center text-[var(--text-secondary)] py-12 px-4 text-sm">
+                                    No se pudo mostrar la imagen. Revisa la conexión o vuelve a subirla.
+                                </p>
+                            ) : (
+                                <img
+                                    src={cloudinaryDisplay(selectedPhoto.photo)}
+                                    alt="Progreso"
+                                    className="w-full rounded-xl max-h-[70vh] object-contain bg-black/40"
+                                    onError={(e) => {
+                                        if (e.currentTarget.dataset.retried !== '1' && selectedPhoto.photo) {
+                                            e.currentTarget.dataset.retried = '1';
+                                            e.currentTarget.src = selectedPhoto.photo;
+                                            return;
+                                        }
+                                        setModalPhotoError(true);
+                                    }}
+                                />
+                            )}
                             <div className="text-center mt-3">
                                 <p className="text-white font-medium">
                                     {formatLocalDate(selectedPhoto.date, { day: 'numeric', month: 'long', year: 'numeric' })}

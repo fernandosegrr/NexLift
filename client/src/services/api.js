@@ -128,9 +128,24 @@ export const api = {
         const startedAuthorization = getAuthHeaders().Authorization;
         if (globalThis.navigator?.onLine === false) throw new Error('Sin conexión: Coach necesita conexión. No se confirmó ni se encoló ningún guardado.');
         const res = await authFetch(`${API_URL}/coach${path}`, { method, ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
-        const result = await res.json();
+        const result = await res.json().catch(() => ({}));
         if (startedAuthorization !== getAuthHeaders().Authorization) throw new Error('La sesión cambió durante la consulta de Coach.');
-        if (!res.ok) throw new Error(result.error || 'Coach no disponible. No se confirmó ningún guardado.');
+        if (!res.ok) throw Object.assign(new Error(result.error || 'Coach no disponible. No se confirmó ningún guardado.'), { status: res.status });
+        return result;
+    },
+    async getExerciseLoadConfigs() {
+        const res = await authFetch(`${API_URL}/exercises/load-configs`);
+        if (!res.ok) return { configs: {}, byName: {}, persisted: false };
+        return res.json();
+    },
+    async saveExerciseLoadConfig(exerciseId, payload) {
+        const res = await authFetch(`${API_URL}/exercises/${encodeURIComponent(exerciseId)}/load-config`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw Object.assign(new Error(result.error || 'No se pudo guardar el salto de peso'), { status: res.status });
         return result;
     },
     // ==========================================
@@ -494,10 +509,10 @@ export const api = {
     },
 
     async getLatestWeight() {
-        const res = await authFetch(`${API_URL}/body/logs?limit=1`);
+        const res = await authFetch(`${API_URL}/body/latest`);
         if (!res.ok) throw new Error('Failed to fetch latest weight');
-        const logs = await res.json();
-        return logs.find(log => log.weight) || null;
+        const data = await res.json();
+        return data && data.weight != null ? data : null;
     },
 
     async logBodyData(data) {
@@ -508,6 +523,26 @@ export const api = {
         });
         const result = await res.json();
         if (!res.ok) throw new Error(result.error || 'Failed to save body data');
+        return result;
+    },
+
+    async updateBodyLog(id, data) {
+        const res = await authFetch(`${API_URL}/body/logs/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(result.error || 'No se pudo actualizar el registro');
+        return result;
+    },
+
+    async deleteBodyLog(id) {
+        const res = await authFetch(`${API_URL}/body/logs/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+        });
+        const result = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(result.error || 'No se pudo eliminar el registro');
         return result;
     },
 

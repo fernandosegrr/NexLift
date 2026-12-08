@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
     Settings, LogOut, Camera, Award, Dumbbell, Scale, X,
-    Phone, Calendar, ChevronRight, Crown
+    Phone, Calendar, ChevronRight
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -113,7 +113,6 @@ export default function Profile() {
 
     if (!user) return null;
 
-    const isCreator = user.username === 'fernando.segrr';
     const birthLabel = formatDate(user.birthDate);
     const avatarThumb = user.avatarUrl
         ? cloudinaryThumb(user.avatarUrl, { width: 240, height: 240, crop: 'fill', quality: 'auto' })
@@ -204,12 +203,6 @@ export default function Profile() {
                     </h2>
                     <div className="flex items-center justify-center gap-2 mt-1 flex-wrap">
                         <p className="text-sm text-[var(--text-secondary)]">@{user.username}</p>
-                        {isCreator && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded-full bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30">
-                                <Crown className="w-3 h-3" aria-hidden />
-                                Creador
-                            </span>
-                        )}
                     </div>
 
                     {user.email && (

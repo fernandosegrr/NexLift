@@ -65,11 +65,19 @@ function IngredientSource({ row, onChange }) {
     }, [open, search]);
 
     const pick = food => {
+        const portions = Array.isArray(food.portions) ? food.portions : [];
+        let nextUnitGrams = row.unitGrams;
+        if (!units[row.unit]?.[1] && portions.length) {
+            const preferred = portions.find(p => row.unit === 'piece' ? /pieza|unidad|rebanada|taza|piece/i.test(p.label) : true) ?? portions[0];
+            const val = food.basisUnit === 'ml' ? (preferred.ml ?? preferred.basisAmount ?? preferred.grams) : (preferred.basisAmount ?? preferred.grams);
+            if (Number.isFinite(Number(val)) && Number(val) > 0) nextUnitGrams = String(Math.round(Number(val) * 10) / 10);
+        }
         onChange({
             foodKey: food.foodKey,
             catalogFood: food,
             preparation: food.preparation || row.preparation,
             unit: food.basisUnit === 'ml' && row.unit === 'g' ? 'ml' : row.unit,
+            unitGrams: nextUnitGrams,
             manual: null,
             saved: null,
         });
@@ -124,10 +132,16 @@ function IngredientSource({ row, onChange }) {
                 {!loading && !results.length && !searchError && <p>Sin resultados para esta búsqueda.</p>}
             </div>}
             {row.manual && <div className="diary-form diary-ingredient-manual">
-                <label>Fuente de los valores<select value={row.manual.source ?? 'manual'}
-                    onChange={event => onChange({ manual: { ...row.manual, source: event.target.value } })}>
-                    <option value="manual">Captura manual</option><option value="label">Etiqueta del producto</option>
-                </select></label>
+                <div className="diary-fields-grid">
+                    <label>Fuente de los valores<select value={row.manual.source ?? 'manual'}
+                        onChange={event => onChange({ manual: { ...row.manual, source: event.target.value } })}>
+                        <option value="manual">Captura manual</option><option value="label">Etiqueta del producto</option>
+                    </select></label>
+                    <label>Unidad de etiqueta<select value={row.manual.basisUnit ?? 'g'}
+                        onChange={event => onChange({ manual: { ...row.manual, basisUnit: event.target.value } })}>
+                        <option value="g">Gramos (g)</option><option value="ml">Mililitros (ml)</option>
+                    </select></label>
+                </div>
                 <label>Gramos de referencia en la etiqueta o captura
                     <input type="number" inputMode="decimal" min=".1" max="10000" step="any" required value={row.manual.baseGrams}
                         onChange={e => onChange({ manual: { ...row.manual, baseGrams: e.target.value } })} />
@@ -157,7 +171,14 @@ function Ingredient({ row, index, onChange, onRemove }) {
             <div className="diary-ingredient-name">
                 <label>Ingrediente {index + 1}
                     <input autoComplete="off" maxLength={120} placeholder="Ej. aceite de oliva" value={row.name} required
-                        onChange={e => onChange({ name: e.target.value })} />
+                        onChange={e => {
+                            const nextName = e.target.value;
+                            if (row.catalogFood && nextName.trim().toLowerCase() !== row.catalogFood.name.trim().toLowerCase()) {
+                                onChange({ name: nextName, foodKey: '', catalogFood: null });
+                            } else {
+                                onChange({ name: nextName });
+                            }
+                        }} />
                 </label>
                 <button className="diary-icon" type="button" onClick={onRemove} aria-label={`Quitar ${label}`}><Trash2 size={18} aria-hidden /></button>
             </div>

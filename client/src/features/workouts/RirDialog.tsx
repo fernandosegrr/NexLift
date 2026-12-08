@@ -5,7 +5,8 @@ const RIR_QUESTIONS = [
     { value: 0, label: '0', desc: 'Al fallo' },
     { value: 1, label: '1', desc: '1 en recámara' },
     { value: 2, label: '2', desc: '2 en recámara' },
-    { value: 3, label: '3+', desc: 'Cómodo' }
+    { value: 3, label: '3', desc: '3 en recámara' },
+    { value: 4, label: '4+', desc: 'Muy cómodo' }
 ];
 
 

@@ -80,14 +80,15 @@ export default function EditRoutine() {
     }, [id]);
 
     const isAi = routine?.source === 'ai';
+    const isArchivedTrash = routine?.name === 'ARCHIVED_HISTORY_DO_NOT_DELETE';
 
     // --- BLOCKS ---
     const updateBlockField = (index, field, value) => {
-        setBlocks(prev => prev.map((b, i) => i === index ? { ...b, [field]: value } : b));
+        setBlocks(prev => prev.map((b, i) => i === index ? { ...b, [field]: value, _dirty: true } : b));
     };
 
     const addBlockDraft = () => {
-        setBlocks(prev => [...prev, { name: '', phase: 'custom', durationWeeks: 4, order: prev.length }]);
+        setBlocks(prev => [...prev, { name: '', phase: 'custom', durationWeeks: 4, order: prev.length, _dirty: true }]);
     };
 
     const saveBlock = async (index) => {
@@ -157,7 +158,21 @@ export default function EditRoutine() {
 
     // --- SAVE ROUTINE ---
     const handleSave = async () => {
-        if (isAi) {
+        if (isArchivedTrash) {
+        return (
+            <div className="max-w-lg mx-auto py-12 px-4 text-center space-y-4">
+                <h1 className="text-xl font-bold">Historial archivado</h1>
+                <p className="text-sm text-[var(--text-secondary)]">
+                    Esta rutina conserva únicamente tu historial de ejercicios eliminados o renombrados y es de solo lectura.
+                </p>
+                <Link to="/routines" className="inline-block py-2.5 px-5 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-semibold text-sm">
+                    Volver a rutinas
+                </Link>
+            </div>
+        );
+    }
+
+    if (isAi) {
             toast.error('Las rutinas IA no se editan aquí. Reconfigura el perfil desde Rutinas.');
             return;
         }
@@ -203,6 +218,20 @@ export default function EditRoutine() {
         setSaving(true);
         const payload = buildRoutineFormPayload(routine);
         try {
+            const dirtyNamedBlocks = blocks.filter(b => b._dirty && String(b.name || '').trim());
+            for (const block of dirtyNamedBlocks) {
+                const blockPayload = {
+                    name: block.name.trim(),
+                    phase: block.phase,
+                    order: block.order,
+                    durationWeeks: parseInt(block.durationWeeks, 10) || 4
+                };
+                if (block.id) {
+                    await api.updateRoutineBlock(id, block.id, blockPayload);
+                } else {
+                    await api.createRoutineBlock(id, blockPayload);
+                }
+            }
             await api.updateRoutine(id, payload);
             toast.success('Rutina actualizada');
             navigate('/routines');
@@ -378,6 +407,20 @@ export default function EditRoutine() {
             <div className="text-center py-12 space-y-3">
                 <p className="text-[var(--text-secondary)]">Rutina no encontrada</p>
                 <Link to="/routines" className="text-[var(--primary)] font-medium">Volver a rutinas</Link>
+            </div>
+        );
+    }
+
+    if (isArchivedTrash) {
+        return (
+            <div className="max-w-lg mx-auto py-12 px-4 text-center space-y-4">
+                <h1 className="text-xl font-bold">Historial archivado</h1>
+                <p className="text-sm text-[var(--text-secondary)]">
+                    Esta rutina conserva únicamente tu historial de ejercicios eliminados o renombrados y es de solo lectura.
+                </p>
+                <Link to="/routines" className="inline-block py-2.5 px-5 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-semibold text-sm">
+                    Volver a rutinas
+                </Link>
             </div>
         );
     }
@@ -725,8 +768,8 @@ export default function EditRoutine() {
                 </button>
             </div>
 
-            {/* Sticky save bottom on mobile */}
-            <div className="fixed bottom-0 inset-x-0 p-4 bg-gradient-to-t from-[var(--bg-main)] via-[var(--bg-main)] to-transparent z-10 pointer-events-none md:hidden">
+            {/* Sticky save bottom on mobile (encima de .app-nav) */}
+            <div className="fixed bottom-[calc(var(--nav-clearance)+6px)] inset-x-0 px-4 z-[46] pointer-events-none lg:hidden">
                 <button
                     type="button"
                     onClick={handleSave}

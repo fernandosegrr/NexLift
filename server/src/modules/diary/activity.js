@@ -3,6 +3,7 @@ import { mexicoCityDateStr, parseCdmxDateRangeQuery } from '../../logic.js';
 import { diaryNutrition } from './meal.js';
 import { DiaryError } from './validation.js';
 import {
+    computeAdaptiveTdee,
     computeDailyEnergyEstimate,
     computeMacros,
     driReferenceKcal,
@@ -40,10 +41,11 @@ const cardioTitles = {
 };
 
 const treadmill = (segment, older) => {
-    if (!positive(segment.speed) || segment.incline !== 0) return null;
+    if (!positive(segment.speed) || typeof segment.incline !== 'number' || !Number.isFinite(segment.incline) || segment.incline < 0) return null;
+    if (segment.incline !== 0) return null; // inclinaciones > 0 usan ACSM en sessionEnergy
     // Older adults: comparable moderate pace on level ground, 1719060.
     if (older) return segment.speed >= 4.5 && segment.speed <= 5.2 ? 5.3 : null;
-    if (segment.speed > 8.9) return null;
+    if (segment.speed > 8.9) return null; // velocidades > 8.9 km/h usan ACSM en sessionEnergy
     if (segment.speed >= 8.0) return 8.3;
     if (segment.speed >= 7.2) return 6.8;
     if (segment.speed >= 6.4) return 5.8;
@@ -74,12 +76,24 @@ export function sessionEnergy(kind, segments, age, weight) {
     const older = age >= 60;
     const fixed = older ? { strength: 4.3, bici: 5.3, eliptica: 3.0 } : { strength: 3.5, bici: 6.8, eliptica: 5.0 };
     let metMin = 0;
+    let extraAcsmKcal = 0;
     for (const row of segments) {
+        if (!positive(row.durationMin)) return null;
+        if (kind === 'caminadora' && positive(row.speed) && typeof row.incline === 'number' && Number.isFinite(row.incline) && (row.incline > 0 || row.speed > 8.9)) {
+            const distanceKm = (row.speed * row.durationMin) / 60;
+            extraAcsmKcal += estimateWalkActivity({
+                distanceKm,
+                durationMin: row.durationMin,
+                inclinePct: clamp(row.incline, 0, 30),
+                weightKg: weight,
+            }).calories;
+            continue;
+        }
         const met = kind === 'caminadora' ? treadmill(row, older) : fixed[kind];
-        if (!positive(row.durationMin) || !positive(met)) return null;
+        if (!positive(met)) return null;
         metMin += met * row.durationMin;
     }
-    return Math.round(metMin * (older ? 2.7 : 3.5) * weight / 200);
+    return Math.round(metMin * (older ? 2.7 : 3.5) * weight / 200 + extraAcsmKcal);
 }
 
 function parseJsonNote(note) {
@@ -132,8 +146,10 @@ function sessionsIn(logs, cardio, contextFor, profile) {
         const date = mexicoCityDateStr(row.date);
         const { age, weight } = contextFor(date);
         const durationMin = positive(row.durationMin) ? row.durationMin : null;
-        const durationKcal = sessionEnergy('strength', [row], age, weight);
-        const repBurn = estimateWorkoutBurn([row], { weightKg: weight || profile?.weightKg || 75 }).exercises[0];
+        const effectiveAge = age ?? profile?.age ?? null;
+        const effectiveWeight = weight || profile?.weightKg || null;
+        const durationKcal = age != null && age < 14 ? null : sessionEnergy('strength', [row], effectiveAge, effectiveWeight);
+        const repBurn = estimateWorkoutBurn([row], { weightKg: effectiveWeight || 75 }).exercises[0];
         sessions.set('strength:' + row.id, {
             id: row.id,
             date,
@@ -154,9 +170,9 @@ function sessionsIn(logs, cardio, contextFor, profile) {
         const durationMin = segments.length > 0 && segments.every(segment => positive(segment.durationMin))
             ? segments.reduce((sum, segment) => sum + segment.durationMin, 0)
             : null;
-        const effectiveAge = age ?? profile?.age ?? 25;
+        const effectiveAge = age ?? profile?.age ?? null;
         const effectiveWeight = weight || profile?.weightKg || null;
-        let kcal = sessionEnergy(row.activity, segments, age, weight);
+        let kcal = age != null && age < 14 ? null : sessionEnergy(row.activity, segments, effectiveAge, effectiveWeight);
         let walkMeta = null;
         let title = cardioTitles[row.activity] ?? 'Cardio';
         if (row.activity === WALK_ACTIVITY) {
@@ -265,17 +281,18 @@ async function readActivityRange(db, userId, from, to, profile = null) {
     };
 }
 
-export async function readUserProfileContext(db, userId, date, profile = null) {
+export async function readUserProfileContext(db, userId, date, profile = null, options = {}) {
+    const dateRange = parseCdmxDateRangeQuery(date, date);
     const [user, latestBody, activeRoutine, trainingProfile, anyEntry] = await Promise.all([
         db.user.findUnique({ where: { id: userId }, select: { birthDate: true, firstName: true } }),
         db.bodyLog.findFirst({
-            where: { userId, weight: { gt: 0 } },
+            where: { userId, weight: { gt: 0 }, date: { lt: dateRange.lt } },
             orderBy: [{ date: 'desc' }, { id: 'desc' }],
             select: { weight: true, bodyFat: true, muscleMass: true, bmr: true, bmi: true, date: true },
         }),
         db.routine.findFirst({
             where: { userId, isActive: true },
-            select: { name: true, days: { select: { isRestDay: true } } },
+            select: { name: true, source: true, days: { select: { isRestDay: true } } },
         }),
         db.trainingProfile.findUnique({ where: { userId }, select: { goal: true, daysPerWeek: true } }),
         db.diaryEntry.findFirst({ where: { day: { userId } }, select: { id: true } }),
@@ -290,9 +307,11 @@ export async function readUserProfileContext(db, userId, date, profile = null) {
         const h = Math.round(Math.sqrt(latestBody.weight / latestBody.bmi) * 100);
         if (h >= 120 && h <= 220) inferredHeightCm = h;
     }
-    const routineTrainingDays = activeRoutine?.days?.length
-        ? activeRoutine.days.filter(d => !d.isRestDay).length
-        : trainingProfile?.daysPerWeek ?? null;
+    const routineTrainingDays = activeRoutine?.source === 'ai'
+        ? (trainingProfile?.daysPerWeek ?? null)
+        : (activeRoutine?.days?.length
+            ? activeRoutine.days.filter(d => !d.isRestDay).length
+            : trainingProfile?.daysPerWeek ?? null);
 
     return {
         firstName: user?.firstName ?? null,
@@ -307,6 +326,8 @@ export async function readUserProfileContext(db, userId, date, profile = null) {
         routineName: activeRoutine?.name ?? null,
         routineTrainingDays,
         hasDiaryHistory: Boolean(anyEntry),
+        aiAvailable: Boolean(options.aiAvailable),
+        photoAiAvailable: Boolean(options.photoAiAvailable),
     };
 }
 
@@ -345,10 +366,17 @@ export async function diaryActivity(db, userId, date, profile, options = {}) {
 
     const savedCalories = savedBurnRow?.calories != null ? Math.round(savedBurnRow.calories) : null;
     const strengthApplied = savedCalories != null && savedBurnMeta?.appliedToBudget !== false;
+    const currentSignature = `${autoWorkoutBurn.exercisesCount}:${autoWorkoutBurn.totalSets}:${autoWorkoutBurn.totalReps}`;
+    const savedSignature = savedBurnMeta?.signature ?? null;
+    const signatureChanged = savedSignature
+        ? savedSignature !== currentSignature
+        : (savedIsAi
+            ? (Array.isArray(savedBurnMeta?.perExercise) && autoWorkoutBurn.exercisesCount > savedBurnMeta.perExercise.length)
+            : (savedCalories != null && autoWorkoutBurn.exercisesCount > 0 && Math.abs(autoWorkoutBurn.totalKcal - savedCalories) >= 5));
     const isOutdated = savedCalories != null
-        && savedBurnMeta?.source === 'biomechanical'
+        && savedBurnMeta?.source !== 'manual'
         && autoWorkoutBurn.exercisesCount > 0
-        && Math.abs(autoWorkoutBurn.totalKcal - savedCalories) >= 5;
+        && signatureChanged;
     const workoutBurn = {
         ...autoWorkoutBurn,
         exercises: mergedExercises,
@@ -420,63 +448,153 @@ export async function diaryActivity(db, userId, date, profile, options = {}) {
             exceededByKcal: remainingKcal != null && remainingKcal < 0 ? Math.abs(remainingKcal) : 0,
         },
         stepsMetrics,
+        aiAvailable: Boolean(options.aiAvailable),
     };
 }
 
-export async function diaryTrends(db, userId, date) {
-    const from = mondayOf(date);
-    const to = shiftTrainingCivilDate(from, 6);
-    const [activity, days] = await Promise.all([
-        readActivityRange(db, userId, from, to),
+export async function diaryTrends(db, userId, date, options = {}) {
+    const windowDays = [7, 14, 30].includes(Number(options.days)) ? Number(options.days) : 7;
+    const from = windowDays === 7 ? mondayOf(date) : shiftTrainingCivilDate(date, -(windowDays - 1));
+    const to = windowDays === 7 ? shiftTrainingCivilDate(from, 6) : date;
+    const adaptiveFrom = shiftTrainingCivilDate(to, -27) < from ? shiftTrainingCivilDate(to, -27) : from;
+
+    const [activity, days, prefs] = await Promise.all([
+        readActivityRange(db, userId, adaptiveFrom, to),
         db.diaryDay.findMany({
-            where: { userId, date: { gte: from, lte: to } },
+            where: { userId, date: { gte: adaptiveFrom, lte: to } },
             select: {
                 date: true,
                 steps: true,
                 entries: { select: { grams: true, baseGrams: true, kcal: true, protein: true, carbs: true, fat: true } },
             },
         }),
+        db.diaryPreferences?.findUnique?.({ where: { userId }, select: { kcal: true, protein: true, energyProfile: true } }) ?? null,
     ]);
     const dayRows = new Map(days.map(row => [row.date, row]));
+    const countWindowDays = windowDays;
+
+    const summarizeDay = day => {
+        const row = dayRows.get(day);
+        const daySessions = activity.sessions.filter(session => session.date === day);
+        const hasStrength = daySessions.some(session => session.type === 'strength');
+        const cardioSessionsCount = daySessions.filter(session => session.type === 'cardio').length;
+        const sessionCount = (hasStrength ? 1 : 0) + cardioSessionsCount;
+        const steps = row?.steps ?? null;
+        return {
+            date: day,
+            intake: row?.entries.length ? diaryNutrition(row.entries) : null,
+            sessions: sessionCount || steps != null ? sessionCount : null,
+            minutes: daySessions.length && daySessions.every(session => session.durationMin != null)
+                ? daySessions.reduce((sum, session) => sum + session.durationMin, 0)
+                : null,
+            steps,
+            weight: activity.weightDays.get(day) ?? null,
+        };
+    };
+
+    const windowSeries = Array.from({ length: countWindowDays }, (_, index) =>
+        summarizeDay(shiftTrainingCivilDate(from, index)),
+    );
+    const adaptiveDays = Array.from({ length: 28 }, (_, index) =>
+        summarizeDay(shiftTrainingCivilDate(to, index - 27)),
+    );
+
+    const energyProfile = prefs?.energyProfile ?? null;
+    const estimate = energyProfile?.estimate ?? null;
+    const age = ageOn(activity.user?.birthDate, to) ?? energyProfile?.age ?? null;
+    const adaptiveTdee = computeAdaptiveTdee({
+        days: adaptiveDays,
+        bmr: estimate?.bmr ?? activity.latestBodyOnOrBefore?.bmr ?? null,
+        currentTargetKcal: prefs?.kcal ?? estimate?.baseTargetKcal ?? null,
+        goal: energyProfile?.goal ?? 'maintain',
+        isYouth: age != null && age < 19,
+    });
+    const ewmaByDate = new Map((adaptiveTdee.ewmaSeries ?? []).map(point => [point.date, point.ewma]));
+
     return {
         from,
         to,
-        days: Array.from({ length: 7 }, (_, index) => {
-            const day = shiftTrainingCivilDate(from, index);
-            const row = dayRows.get(day);
-            const sessions = activity.sessions.filter(session => session.date === day);
-            const steps = row?.steps ?? null;
-            return {
-                date: day,
-                intake: row?.entries.length ? diaryNutrition(row.entries) : null,
-                sessions: sessions.length || steps != null ? sessions.length : null,
-                minutes: sessions.length && sessions.every(session => session.durationMin != null)
-                    ? sessions.reduce((sum, session) => sum + session.durationMin, 0)
-                    : null,
-                steps,
-                weight: activity.weightDays.get(day) ?? null,
-            };
-        }),
+        daysCount: countWindowDays,
+        goalKcal: prefs?.kcal ?? estimate?.baseTargetKcal ?? null,
+        proteinGoal: prefs?.protein ?? estimate?.proteinG ?? null,
+        adaptiveTdee,
+        days: windowSeries.map(row => ({
+            ...row,
+            ewmaWeight: ewmaByDate.get(row.date) ?? null,
+        })),
     };
 }
 
-export async function updateDuration(db, userId, date, type, id, body) {
+export async function updateDuration(db, userId, date, type, id, body, profile = null) {
     const { durationMin } = body ?? {};
     if (!['strength', 'cardio'].includes(type) || !/^[\w-]{1,160}$/.test(id) ||
         (!(type === 'strength' && durationMin === null) && (!Number.isFinite(durationMin) || durationMin < .1 || durationMin > 1440))) {
         throw new DiaryError('Revisa la duración de la sesión.');
     }
+    const dayRow = await db.diaryDay?.findUnique?.({ where: { userId_date: { userId, date } }, select: { closed: true } });
+    if (dayRow?.closed) throw new DiaryError('Reabre el día para registrar cambios.', 409);
+
     const where = { id, userId, date: parseCdmxDateRangeQuery(date, date) };
     if (type === 'strength') {
         const result = await db.workoutLog.updateMany({ where, data: { durationMin } });
         if (result.count !== 1) throw new DiaryError('Sesión no encontrada.', 404);
         return;
     }
-    const session = await db.cardioSession.findFirst({ where, include: { segments: true } });
+    const session = await db.cardioSession.findFirst({ where, include: { segments: { orderBy: [{ order: 'asc' }, { id: 'asc' }] } } });
     if (!session) throw new DiaryError('Sesión no encontrada.', 404);
     if (!session.segments.length) {
         await db.cardioSession.update({ where: { id }, data: { segments: { create: { durationMin } } } });
         return;
+    }
+    if (session.activity === WALK_ACTIVITY) {
+        const first = session.segments[0];
+        const meta = parseJsonNote(first?.note) ?? {};
+        const distanceKm = positive(meta.distanceKm)
+            ? meta.distanceKm
+            : (positive(first?.speed) && positive(first?.durationMin) ? round2((first.speed * first.durationMin) / 60) : null);
+        if (distanceKm) {
+            const ctx = await readUserProfileContext(db, userId, date, profile);
+            const computed = estimateWalkActivity({
+                distanceKm,
+                durationMin,
+                inclinePct: Number.isFinite(first?.incline) ? first.incline : 0,
+                weightKg: ctx.latestWeightKg || profile?.weightKg || 75,
+                heightCm: profile?.heightCm || ctx.heightCm || 172,
+                equation: profile?.equation || 'male',
+            });
+            const nextMeta = JSON.stringify({
+                ...meta,
+                distanceKm: computed.distanceKm,
+                steps: computed.estimatedSteps,
+                paceMinPerKm: computed.paceMinPerKm,
+                paceLabel: computed.paceLabel,
+            });
+            await db.cardioSession.update({
+                where: { id },
+                data: {
+                    ...(meta.customCalories ? {} : { calories: computed.calories }),
+                    segments: {
+                        update: {
+                            where: { id: first.id },
+                            data: {
+                                durationMin: computed.durationMin,
+                                speed: computed.speedKmh,
+                                note: nextMeta,
+                            },
+                        },
+                    },
+                },
+            });
+            if (meta.addedToSteps && positive(meta.steps)) {
+                const day = await db.diaryDay?.findUnique?.({ where: { userId_date: { userId, date } } });
+                if (day && day.steps != null) {
+                    const delta = Math.round(computed.estimatedSteps) - Math.round(meta.steps);
+                    const nextSteps = clamp((day.steps ?? 0) + delta, 0, 250000);
+                    await db.diaryDay.update({ where: { id: day.id }, data: { steps: nextSteps } });
+                }
+            }
+            return;
+        }
     }
     const complete = session.segments.every(segment => positive(segment.durationMin));
     const total = session.segments.reduce((sum, segment) => sum + segment.durationMin, 0);
@@ -577,11 +695,18 @@ export async function saveStrengthBurn(db, userId, date, input) {
         if (existing) await db.cardioSession.delete({ where: { id: existing.id } });
         return;
     }
+    const existingLogs = await db.workoutLog?.findMany?.({
+        where: { userId, date: range },
+        select: { sets: { where: { completed: true }, select: { id: true, reps: true } } },
+    }) ?? [];
+    const totalSets = existingLogs.reduce((sum, row) => sum + (row.sets?.length || 0), 0);
+    const totalReps = existingLogs.reduce((sum, row) => sum + (row.sets?.reduce((rs, s) => rs + (Number(s.reps) || 0), 0) || 0), 0);
     const metaNote = JSON.stringify({
         source: input.source,
         appliedToBudget: input.appliedToBudget,
         summary: input.summary,
         perExercise: input.perExercise,
+        signature: `${existingLogs.length}:${totalSets}:${totalReps}`,
     });
     if (existing) {
         await db.cardioSession.update({
@@ -695,21 +820,29 @@ export async function estimateEnergyWithAi(db, userId, date, survey, provider) {
         const safetyFloor = baseline.isYouthGuidance
             ? Math.max(1550, Math.round(baseline.bmr * 1.12))
             : Math.max(survey.equation === 'female' ? 1250 : 1450, Math.round(baseline.bmr * 1.05));
-        const minAllowed = Math.max(safetyFloor, Math.round(baseline.baseTargetKcal * 0.90));
+        const referenceMaintenance = survey.includeActivityInTarget ? baseline.neatTdee : baseline.weeklyAvgTdee;
+        const youthCapFloor = baseline.isYouthGuidance && survey.goal === 'cut'
+            ? Math.round((referenceMaintenance - 280) / 10) * 10
+            : 0;
+        const minAllowed = Math.max(safetyFloor, youthCapFloor, Math.round(baseline.baseTargetKcal * 0.90));
         const maxAllowed = Math.round(baseline.baseTargetKcal * 1.10);
         const targetKcal = Math.round(clamp(ai.targetKcal, minAllowed, maxAllowed) / 10) * 10;
         const fallbackMacros = computeMacros(targetKcal, {
             weightKg: survey.weightKg,
             bodyFatPct: survey.bodyFatPct,
+            heightCm: survey.heightCm,
+            equation: survey.equation,
             goal: survey.goal,
+            age: survey.age,
         });
         const proteinG = Number.isFinite(ai.proteinG)
-            ? clamp(Math.round(ai.proteinG), Math.round(fallbackMacros.proteinG * 0.8), Math.round(fallbackMacros.proteinG * 1.25))
+            ? clamp(Math.round(ai.proteinG), Math.round(fallbackMacros.proteinG * 0.85), Math.round(fallbackMacros.proteinG * 1.2))
             : fallbackMacros.proteinG;
         const fatG = Number.isFinite(ai.fatG)
             ? clamp(Math.round(ai.fatG), Math.round(fallbackMacros.fatG * 0.8), Math.round(fallbackMacros.fatG * 1.25))
             : fallbackMacros.fatG;
-        const carbsG = Math.max(60, Math.round((targetKcal - proteinG * 4 - fatG * 9) / 4));
+        const carbsG = Math.max(baseline.isYouthGuidance ? 110 : 80, Math.round((targetKcal - proteinG * 4 - fatG * 9) / 4));
+        const deltaKcal = targetKcal - referenceMaintenance;
         const trainingDayTargetKcal = survey.includeActivityInTarget
             ? Math.round((targetKcal + baseline.avgTrainingSessionKcal) / 10) * 10
             : targetKcal;
@@ -717,6 +850,7 @@ export async function estimateEnergyWithAi(db, userId, date, survey, provider) {
             ...baseline,
             source: 'ai',
             model: response.model || null,
+            deltaKcal,
             baseTargetKcal: targetKcal,
             targetKcal,
             trainingDayTargetKcal,

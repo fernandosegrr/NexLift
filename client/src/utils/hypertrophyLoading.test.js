@@ -212,4 +212,21 @@ describe('Hypertrophy Loading V2: equipamiento real y paridad cliente/servidor',
         expect(missedByOne.weight).toBe(104);
         expect(missedByOne.reps).toBe(8);
     });
+
+    it('intra-sesión en descarga no sube carga con RIR >= 3 y elevaciones laterales con mancuerna priorizan mancuerna', () => {
+        const deloadHold = clientIntra([{ weight: 60, reps: 12, rir: 3 }], {
+            lo: 8, hi: 12, phase: 'deload', exerciseName: 'Press de banca', config: { increment: 5 },
+        });
+        expect(deloadHold.weight).toBe(60);
+
+        const latRaiseDumbbell = clientStep({ exerciseName: 'Elevaciones laterales con mancuerna', currentWeight: 10 });
+        expect(latRaiseDumbbell.step).toBe(2);
+
+        const skippedEmptyLatest = clientInter([
+            { date: daysAgo(1), sets: [] },
+            { date: daysAgo(4), sets: [s(80, 10, 1), s(80, 10, 1)] },
+        ], '8-10', { exerciseName: 'Press de banca', now: NOW });
+        expect(skippedEmptyLatest).not.toBeNull();
+        expect(skippedEmptyLatest.weight).toBe(85);
+    });
 });

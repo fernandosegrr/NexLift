@@ -1,6 +1,10 @@
-import { ENTITY_NAMES, delegate, canonical, checksum, jsonCopy, PROFILE_FIELDS, MODELS, BackupError } from './backupFormat.js';
+import { ENTITY_NAMES, COACH_ENTITIES, DIARY_ENTITIES, QUICK_DIARY_ENTITIES, delegate, canonical, checksum, jsonCopy, PROFILE_FIELDS, MODELS, BackupError } from './backupFormat.js';
 import { readBackup } from './backupLegacy.js';
 import { Prisma } from '@prisma/client';
+
+function isMissingTableError(error) {
+    return error?.code === 'P2021' || (typeof error?.message === 'string' && /does not exist in the current database/i.test(error.message));
+}
 
 export function mappedId(source, targetUserId, name, id) {
     return source.userId === targetUserId ? id : `nx4_${checksum(['nexlift:restore:v4', source.identifier, targetUserId, name, id])}`;
@@ -42,10 +46,24 @@ export async function restoreBackup(prisma, input, targetUserId, { dryRun = true
             }
             // Preflight every row before the first write. Existing rows must match in
             // full; no upsert can re-parent another user's data or erase newer edits.
+            const optionalEntities = new Set([...COACH_ENTITIES, ...DIARY_ENTITIES, ...QUICK_DIARY_ENTITIES]);
+            const seenTrainingProfile = new Set();
+            const seenDiaryPrefs = new Set();
+            const seenDiaryDays = new Set();
             for (const name of ENTITY_NAMES.filter(n => n !== 'User')) {
+                const isOptional = optionalEntities.has(name);
                 for (const sourceRow of b.data[name]) {
                     const row = mapRow(name, sourceRow, maps, omitted);
-                    const current = await tx[delegate(name)].findUnique({ where: { id: row.id } });
+                    let current = null;
+                    try {
+                        current = await tx[delegate(name)].findUnique({ where: { id: row.id } });
+                    } catch (err) {
+                        if (isOptional && isMissingTableError(err)) {
+                            stats[name].omitted += b.data[name].length;
+                            break;
+                        }
+                        throw err;
+                    }
                     if (current) {
                         const actual = comparable(current);
                         if (Object.entries(row).some(([k, v]) => canonical(actual[k]) !== canonical(v))) {
@@ -54,18 +72,27 @@ export async function restoreBackup(prisma, input, targetUserId, { dryRun = true
                         }
                         stats[name].unchanged++;
                     } else {
-                        if (name === 'TrainingProfile' && await tx.trainingProfile.findUnique({ where: { userId: targetUserId } })) {
-                            stats[name].rejected++;
-                            throw new BackupError('Ya existe otro TrainingProfile en la cuenta destino.', 409);
+                        if (name === 'TrainingProfile') {
+                            if (seenTrainingProfile.has(targetUserId) || await tx.trainingProfile.findUnique({ where: { userId: targetUserId } })) {
+                                stats[name].rejected++;
+                                throw new BackupError('Ya existe otro TrainingProfile en la cuenta destino.', 409);
+                            }
+                            seenTrainingProfile.add(targetUserId);
                         }
-                        const diaryConflict = name === 'DiaryDay'
-                            ? await tx.diaryDay.findUnique({ where: { userId_date: { userId: targetUserId, date: row.date } } })
-                            : name === 'DiaryPreferences' && await tx.diaryPreferences.findUnique({ where: { userId: targetUserId } });
-                        if (diaryConflict) {
-                            stats[name].rejected++;
-                            throw new BackupError(name === 'DiaryDay'
-                                ? `Ya existe un día de Diario en la cuenta destino para ${row.date}.`
-                                : 'Ya existen preferencias de Diario en la cuenta destino.', 409);
+                        if (name === 'DiaryDay') {
+                            const compositeKey = `${targetUserId}:${row.date}`;
+                            if (seenDiaryDays.has(compositeKey) || await tx.diaryDay.findUnique({ where: { userId_date: { userId: targetUserId, date: row.date } } })) {
+                                stats[name].rejected++;
+                                throw new BackupError(`Ya existe un día de Diario en la cuenta destino para ${row.date}.`, 409);
+                            }
+                            seenDiaryDays.add(compositeKey);
+                        }
+                        if (name === 'DiaryPreferences') {
+                            if (seenDiaryPrefs.has(targetUserId) || await tx.diaryPreferences.findUnique({ where: { userId: targetUserId } })) {
+                                stats[name].rejected++;
+                                throw new BackupError('Ya existen preferencias de Diario en la cuenta destino.', 409);
+                            }
+                            seenDiaryPrefs.add(targetUserId);
                         }
                         plans.push({ name, row });
                         stats[name].created++;

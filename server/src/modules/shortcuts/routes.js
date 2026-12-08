@@ -61,7 +61,7 @@ app.get('/api/shortcuts/next-set', authMiddleware, async (req, res) => {
         const todayLogs = exerciseIds.length
             ? await prisma.workoutLog.findMany({
                 where: { exerciseId: { in: exerciseIds }, date: { gte: startOfDay, lt: endOfDay } },
-                include: { sets: true }
+                include: { sets: { orderBy: { setNumber: 'asc' } } }
             })
             : [];
         const loggedCountByExercise = {};
@@ -125,6 +125,7 @@ app.get('/api/shortcuts/next-set', authMiddleware, async (req, res) => {
 
         if (todayLogForExercise && (todayLogForExercise.sets || []).length > 0) {
             const completedToday = todayLogForExercise.sets
+                .filter(s => s && s.completed !== false)
                 .map(effectiveWorkoutSet)
                 .filter(s => s.weight > 0 && s.reps > 0);
             const intra = suggestHypertrophyNextSet(completedToday, {
@@ -159,7 +160,7 @@ app.get('/api/shortcuts/next-set', authMiddleware, async (req, res) => {
                 exerciseName: nextExercise.name,
                 phase: phaseStatus.isDeload ? 'deload' : phaseStatus.phase,
                 config: loadConfig,
-                now: targetDate
+                now: req.query?.date ? targetDate : new Date()
             }
         );
 

@@ -1,4 +1,4 @@
-import { useState, createContext, useContext, useCallback, useRef, useEffect } from 'react';
+import { useState, createContext, useContext, useCallback, useMemo, useRef, useEffect } from 'react';
 import { CheckCircle, AlertCircle, Info, X, Trophy } from 'lucide-react';
 
 // Context para usar toasts globalmente
@@ -58,12 +58,12 @@ export function ToastProvider({ children }) {
         };
     }, []);
 
-    const toast = {
+    const toast = useMemo(() => ({
         success: (msg, duration) => addToast(msg, 'success', duration),
         error: (msg, duration) => addToast(msg, 'error', duration),
         info: (msg, duration) => addToast(msg, 'info', duration),
         pr: (msg, duration) => addToast(msg, 'pr', duration || 4000), // Celebración de PR
-    };
+    }), [addToast]);
 
     return (
         <ToastContext.Provider value={toast}>
@@ -78,7 +78,10 @@ function ToastContainer({ toasts, removeToast }) {
     if (toasts.length === 0) return null;
 
     return (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none">
+        <div
+            className="fixed left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"
+            style={{ top: 'max(1rem, calc(env(safe-area-inset-top, 0px) + 0.5rem))' }}
+        >
             {toasts.map(toast => (
                 <Toast key={toast.id} toast={toast} onClose={() => removeToast(toast.id)} />
             ))}

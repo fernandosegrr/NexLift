@@ -19,7 +19,9 @@ import {
 } from 'lucide-react';
 import { Portal } from '../../components/ui/Portal';
 import { api } from '../../services/api';
-import { amount } from './diaryData';
+import { mexicoCityDateStr } from '../../utils/dates';
+import { amount, shortDate } from './diaryData';
+import { computeBudgetState } from './energyHelpers';
 import './wizard.css';
 
 const GOALS = [
@@ -60,7 +62,7 @@ const SLEEP_OPTIONS = [
 const ANALYSIS_STEPS = [
     'Calculando metabolismo basal (TMB)',
     'Integrando tu rutina y gasto diario',
-    'Calibrando calorías y macros con IA',
+    'Ajustando calorías y macros',
 ];
 
 function CountUpNumber({ target }) {
@@ -89,6 +91,7 @@ export function CalorieWizard({
     preferences,
     profileContext,
     todayConsumedKcal = 0,
+    activityBonusKcal = 0,
     hasEntriesToday = false,
     onApply,
     onClose,
@@ -116,7 +119,7 @@ export function CalorieWizard({
     const [extraCardio, setExtraCardio] = useState(existing?.extraCardio || 'none');
     const [sleepHours, setSleepHours] = useState(existing?.sleepHours ?? 7.5);
     const [includeActivityInTarget, setIncludeActivityInTarget] = useState(
-        existing?.includeActivityInTarget !== false,
+        existing?.includeActivityInTarget === true,
     );
     const [notes, setNotes] = useState(existing?.notes || '');
 
@@ -140,9 +143,9 @@ export function CalorieWizard({
     const weightChanged = Number.isFinite(Number(weightKg)) && Number(weightKg) > 0
         && (profileContext?.latestWeightKg == null || Math.abs(Number(weightKg) - Number(profileContext.latestWeightKg)) >= 0.2);
 
-    const goTo = (next, direction = 'forward') => {
+    const goTo = (next, direction = 'forward', preserveError = false) => {
         clearTimeout(autoTimer.current);
-        setError('');
+        if (!preserveError) setError('');
         setDir(direction);
         setStep(next);
     };
@@ -181,7 +184,7 @@ export function CalorieWizard({
         const metricsError = validateMetrics();
         if (metricsError) {
             setError(metricsError);
-            goTo(1, 'back');
+            goTo(1, 'back', true);
             return;
         }
         setError('');
@@ -274,10 +277,12 @@ export function CalorieWizard({
 
     const ageNum = Number(age);
     const isYouth = Number.isFinite(ageNum) && ageNum >= 14 && ageNum < 19;
-    const todayDiff = result ? Math.round(result.targetKcal - todayConsumedKcal) : 0;
-    const todayStatus = result
-        ? (todayConsumedKcal > result.targetKcal * 1.04 ? 'over' : todayConsumedKcal >= result.targetKcal * 0.92 ? 'on_target' : 'under')
-        : 'under';
+    const isToday = date === mexicoCityDateStr();
+    const previewBudget = result
+        ? computeBudgetState(result.targetKcal, result.includeActivityInTarget ? activityBonusKcal : 0, todayConsumedKcal, hasEntriesToday, goal)
+        : null;
+    const todayDiff = previewBudget?.remainingKcal ?? 0;
+    const todayStatus = previewBudget?.status ?? 'under';
 
     return (
         <Portal>
@@ -287,7 +292,7 @@ export function CalorieWizard({
                         <div className="calwiz-topbar">
                             <span className="calwiz-step-badge">
                                 <Sparkles size={13} aria-hidden />
-                                {step < 5 ? `Estimación IA · Paso ${step + 1} de 5` : analyzing ? 'Analizando perfil…' : 'Tu estimación lista'}
+                                {step < 5 ? `${profileContext?.aiAvailable ? 'Estimación IA' : 'Cálculo metabólico'} · Paso ${step + 1} de 5` : analyzing ? 'Analizando perfil…' : 'Tu estimación lista'}
                             </span>
                             <button
                                 type="button"
@@ -576,7 +581,7 @@ export function CalorieWizard({
                             <div key="step-4" className="calwiz-stage" data-dir={dir}>
                                 <div className="calwiz-hero">
                                     <span className="calwiz-hero-icon"><Sparkles size={22} aria-hidden /></span>
-                                    <h2 id="calwiz-title">Último toque para la IA</h2>
+                                    <h2 id="calwiz-title">{profileContext?.aiAvailable ? 'Último toque para la IA' : 'Último ajuste'}</h2>
                                     <p>Personaliza cómo quieres que Diario ajuste tu meta con tu actividad diaria.</p>
                                 </div>
                                 <div className="calwiz-subpanel">
@@ -670,12 +675,12 @@ export function CalorieWizard({
                                             ? `Meta base · ≈ ${amount(result.trainingDayTargetKcal, true)} kcal en días de gym`
                                             : `Rango sugerido: ${amount(result.rangeMin, true)} – ${amount(result.rangeMax, true)} kcal`}
                                     </p>
-                                    {hasEntriesToday && (
+                                    {hasEntriesToday && previewBudget && (
                                         <div className="calwiz-today-preview">
-                                            <span>Hoy llevas {amount(todayConsumedKcal, true)} kcal</span>
+                                            <span>{isToday ? 'Hoy llevas' : `El ${shortDate(date)} llevas`} {amount(todayConsumedKcal, true)} kcal</span>
                                             <b data-status={todayStatus}>
                                                 {todayStatus === 'over'
-                                                    ? `Te pasaste por ${amount(Math.abs(todayDiff), true)} kcal`
+                                                    ? `Te pasaste por ${amount(previewBudget.exceededByKcal, true)} kcal`
                                                     : todayStatus === 'on_target'
                                                         ? '¡Dentro de tu rango!'
                                                         : `Te quedan ${amount(todayDiff, true)} kcal`}

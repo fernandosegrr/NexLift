@@ -1,9 +1,17 @@
-
-
 export const BODY_METRIC_RANGES = {
-    weight: [0, 500], bmi: [0, 100], bodyFat: [0, 100], muscleMass: [0, 300],
-    bmr: [0, 10000], bodyWater: [0, 100], visceralFat: [0, 100], boneMass: [0, 50], protein: [0, 100]
+    weight: [20, 500], bmi: [10, 100], bodyFat: [2, 80], muscleMass: [5, 250],
+    bmr: [400, 10000], bodyWater: [10, 95], visceralFat: [1, 60], boneMass: [0.5, 25], protein: [1, 60]
 };
+
+export function isValidHttpsUrl(value) {
+    if (typeof value !== 'string') return false;
+    try {
+        const parsed = new URL(value.trim());
+        return parsed.protocol === 'https:';
+    } catch {
+        return false;
+    }
+}
 
 export function sanitizeBodyMetrics(body) {
     const clean = {};
@@ -17,4 +25,3 @@ export function sanitizeBodyMetrics(body) {
     }
     return { clean };
 }
-

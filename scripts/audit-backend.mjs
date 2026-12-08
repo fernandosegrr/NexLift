@@ -11,14 +11,23 @@ import assert from 'node:assert/strict';
 const root = new URL('../', import.meta.url), destination = new URL('server/audit/security/', root);
 const runtime = createRuntime({ prisma: {}, config: { jwtSecret: 'synthetic-inventory-secret', nodeEnv: 'test', offlineSyncEnabled: true, resolutionEnabled: true }, providers: fakeProviders() });
 const routes = buildRoutes(runtime.services);
-const sessionRoutes = new Set(['POST /api/auth/web-session', 'GET /api/auth/web-session', 'DELETE /api/auth/web-session', 'DELETE /api/workouts/rest-reminder']);
+const sessionRoutes = new Set([
+    'POST /api/auth/web-session', 'GET /api/auth/web-session', 'DELETE /api/auth/web-session',
+    'DELETE /api/workouts/rest-reminder',
+    'GET /api/exercises/load-configs', 'PUT /api/exercises/:id/load-config',
+    'PUT /api/body/logs/:id', 'DELETE /api/body/logs/:id',
+]);
 const diaryRoutes = new Set([
+    'GET /api/diary/foods', 'GET /api/diary/foods/:foodKey', 'GET /api/diary/catalog/meta',
     'GET /api/diary/:date', 'PUT /api/diary/:date/preferences', 'PUT /api/diary/:date/day',
     'PUT /api/diary/:date/creatine', 'POST /api/diary/:date/entries',
-    'POST /api/diary/:date/photo-analysis', 'POST /api/diary/:date/meal',
+    'POST /api/diary/:date/energy-estimate', 'POST /api/diary/:date/activity/workout-research',
+    'PUT /api/diary/:date/activity/strength-burn', 'POST /api/diary/:date/activity/walk',
+    'DELETE /api/diary/:date/activity/cardio/:id',
+    'POST /api/diary/:date/photo-analysis', 'POST /api/diary/:date/meal', 'POST /api/diary/:date/copy-previous',
     'GET /api/diary/:date/trends', 'PUT /api/diary/:date/activity/:type/:id', 'POST /api/diary/:date/barcode',
     'GET /api/diary/:date/templates', 'POST /api/diary/:date/templates', 'DELETE /api/diary/:date/templates/:id',
-    'PUT /api/diary/:date/entries/:entryId/portion', 'DELETE /api/diary/:date/entries/:entryId',
+    'PUT /api/diary/:date/entries/:entryId', 'PUT /api/diary/:date/entries/:entryId/portion', 'DELETE /api/diary/:date/entries/:entryId',
 ]);
 const original = await readBackendSource(), oldAst = ts.createSourceFile('index.js', original, ts.ScriptTarget.Latest, true);
 const received = new Set();

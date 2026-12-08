@@ -35,8 +35,8 @@ async function maybeEvaluateAdaptiveDeload(routine, userId) {
             where: { workoutLog: { date: { gte: twoWeeksAgo, lt: weekAgo }, exercise: { routineDay: { routine: { userId } } } } }
         })
     ]);
-    const currentWeekVolume = trainingLoadVolume(currentWeekSets, 'left-only');
-    const previousWeekVolume = trainingLoadVolume(previousWeekSets, 'left-only');
+    const currentWeekVolume = trainingLoadVolume(currentWeekSets, 'recorded-sides');
+    const previousWeekVolume = trainingLoadVolume(previousWeekSets, 'recorded-sides');
     // Sin semana previa real (p.ej. cuenta nueva, o volvió de vacaciones), no hay
     // "declive" que juzgar — evita leer ausencia de datos como señal de descarga.
     const volumeDeclined = previousWeekVolume > 0 && currentWeekVolume < previousWeekVolume * ADAPTIVE_DELOAD_VOLUME_DROP_RATIO;
@@ -47,11 +47,13 @@ async function maybeEvaluateAdaptiveDeload(routine, userId) {
     if (volumeDeclined) {
         const exerciseIds = (routine.days || []).flatMap(d => (d.exercises || []).map(e => e.id));
         for (const exerciseId of exerciseIds) {
-            const logs = await prisma.workoutLog.findMany({
+            const recentLogs = await prisma.workoutLog.findMany({
                 where: { exerciseId },
                 include: { sets: true },
-                orderBy: { date: 'asc' }
+                orderBy: { date: 'desc' },
+                take: 12
             });
+            const logs = recentLogs.reverse();
             if (detectPlateauForExercise(logs)) plateauedCount++;
         }
     }

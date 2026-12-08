@@ -34,16 +34,23 @@ function formatPortionLabel(portion, count) {
     return `${count} × ${portion.label}`;
 }
 
-export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onClose, onWrite }) {
+export function FoodSheet({ meal: initialMeal, editing, recentFoods = [], date, ownerId, busy, onClose, onWrite }) {
     const [mode, setMode] = useState(editing ? 'edit' : 'choice');
-    const [meal, setMeal] = useState(initialMeal);
+    const [meal, setMeal] = useState(editing?.meal ?? initialMeal);
     const [query, setQuery] = useState('');
     const [prepFilter, setPrepFilter] = useState('');
     const [searchState, setSearchState] = useState({ items: [], total: 0, hasMore: false, loading: false, loadingMore: false, error: '' });
     const [picked, setPicked] = useState(editing ?? null);
     const [selectedPortionIdx, setSelectedPortionIdx] = useState(-1);
     const [portionCount, setPortionCount] = useState('1');
-    const [form, setForm] = useState({ ...initialFood, grams: editing?.grams ?? '' });
+    const [form, setForm] = useState(editing ? {
+        name: editing.name ?? '',
+        grams: editing.grams ?? '',
+        kcal: editing.kcal ?? '',
+        protein: editing.protein ?? '',
+        carbs: editing.carbs ?? '',
+        fat: editing.fat ?? '',
+    } : { ...initialFood, grams: '' });
     const [requestId, setRequestId] = useState('');
     const [error, setError] = useState('');
     const [deleting, setDeleting] = useState(false);
@@ -138,8 +145,42 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
             setForm(previous => ({ ...previous, grams: String(Math.round(unitAmount * mult * 10) / 10) }));
         }
     };
-    const choose = next => { setMode(next); setError(''); setRequestId(crypto.randomUUID()); };
+    const pickRecent = item => {
+        if (item.foodKey) {
+            pick(item);
+            return;
+        }
+        setPicked({
+            name: item.name,
+            baseGrams: item.baseGrams ?? 100,
+            basisUnit: item.basisUnit ?? 'g',
+            source: item.source ?? 'manual',
+            barcode: item.barcode ?? null,
+            missingNutrients: item.missingNutrients ?? [],
+            kcal: item.kcal,
+            protein: item.protein,
+            carbs: item.carbs,
+            fat: item.fat,
+        });
+        setSelectedPortionIdx(-1);
+        setPortionCount('1');
+        setMode('portion');
+        setForm({ ...initialFood, grams: String(Math.round(Number(item.grams || item.baseGrams || 100) * 10) / 10) });
+    };
+    const choose = next => { setMode(next); setError(''); setAttempted(false); setRequestId(crypto.randomUUID()); };
     const mealLabel = mealGroups.find(group => group.id === meal)?.label;
+
+    const editingIsManual = Boolean(editing && !editing.foodKey);
+    const editingMetaChanged = Boolean(editing && (
+        meal !== editing.meal
+        || (editingIsManual && (
+            form.name.trim() !== (editing.name ?? '')
+            || Number(form.kcal) !== Number(editing.kcal)
+            || Number(form.protein) !== Number(editing.protein)
+            || Number(form.carbs) !== Number(editing.carbs)
+            || Number(form.fat) !== Number(editing.fat)
+        ))
+    ));
 
     const submit = async event => {
         event.preventDefault();
@@ -147,12 +188,30 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
         const grams = Number(form.grams);
         try {
             if (editing) {
-                await onWrite(`/entries/${editing.id}/portion`, { grams, portionLabel: null, portionQuantity: null });
+                if (editingMetaChanged) {
+                    const ratio = editing.baseGrams > 0 && editing.grams > 0 ? grams / editing.grams : 1;
+                    await onWrite(`/entries/${editing.id}`, {
+                        meal,
+                        grams,
+                        portionLabel: null,
+                        portionQuantity: null,
+                        ...(editingIsManual ? {
+                            name: form.name.trim(),
+                            baseGrams: editing.baseGrams,
+                            kcal: Number(form.kcal),
+                            protein: Number(form.protein),
+                            carbs: Number(form.carbs),
+                            fat: Number(form.fat),
+                            ...(ratio === 1 ? {} : {}),
+                        } : {}),
+                    });
+                } else {
+                    await onWrite(`/entries/${editing.id}/portion`, { grams, portionLabel: null, portionQuantity: null });
+                }
             } else {
                 if (mode === 'manual' && !form.name.trim()) { setError('Escribe el nombre del alimento.'); return; }
                 const id = requestId || crypto.randomUUID();
                 setRequestId(id);
-                setAttempted(true);
                 let snapshot;
                 if (picked) {
                     const activePortion = selectedPortionIdx >= 0 ? picked.portions?.[selectedPortionIdx] : null;
@@ -160,10 +219,11 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
                     const missing = Array.isArray(picked.missingNutrients) ? picked.missingNutrients : [];
                     snapshot = {
                         name: picked.name,
-                        foodKey: picked.foodKey,
+                        ...(picked.foodKey ? { foodKey: picked.foodKey } : {}),
                         baseGrams: picked.baseGrams ?? picked.basisAmount ?? 100,
                         basisUnit: picked.basisUnit ?? 'g',
                         source: picked.source ?? 'catalog',
+                        ...(picked.barcode ? { barcode: picked.barcode } : {}),
                         ...(picked.sourceVersion ? { sourceVersion: picked.sourceVersion } : {}),
                         ...(picked.externalId ? { externalId: picked.externalId } : {}),
                         ...(picked.preparation ? { preparation: picked.preparation } : {}),
@@ -184,7 +244,14 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
                 await onWrite('/entries', { ...snapshot, grams, meal, requestId: id }, 'POST');
             }
             onClose();
-        } catch (failure) { setError(failure.message); }
+        } catch (failure) {
+            if (!editing && (!failure?.status || failure.status >= 500)) {
+                setAttempted(true);
+            } else {
+                setAttempted(false);
+            }
+            setError(failure.message);
+        }
     };
     const remove = async () => {
         setError('');
@@ -286,6 +353,23 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
                         ))}
                     </div>
                     {searchState.error && <p className="diary-error" role="alert">{searchState.error}</p>}
+                    {!query.trim() && recentFoods.length > 0 && (
+                        <div className="diary-recent-foods" aria-label="Alimentos recientes">
+                            <span className="diary-portions-label">Recientes</span>
+                            <div className="diary-prep-chips">
+                                {recentFoods.slice(0, 6).map((item, idx) => (
+                                    <button
+                                        key={`${item.foodKey || item.name}-${idx}`}
+                                        type="button"
+                                        className="diary-chip"
+                                        onClick={() => pickRecent(item)}
+                                    >
+                                        {item.name}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     <div className="diary-results" aria-busy={searchState.loading}>
                         {searchState.loading && !searchState.items.length && <p role="status">Buscando en el catálogo…</p>}
                         {searchState.items.map(food => {
@@ -336,8 +420,8 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
             ) : (
                 <form className="diary-form" onSubmit={submit}>
                     <fieldset disabled={busy || deleting || (attempted && !editing)} className="diary-form">
-                        {!editing && <MealSelect meal={meal} onChange={setMeal} />}
-                        {mode === 'manual' && <label>Nombre del alimento<input required maxLength={120} value={form.name} onChange={e => formField('name', e.target.value)} /></label>}
+                        <MealSelect meal={meal} onChange={setMeal} />
+                        {(mode === 'manual' || editingIsManual) && <label>Nombre del alimento<input required maxLength={120} value={form.name} onChange={e => formField('name', e.target.value)} /></label>}
                         {mode === 'portion' && picked?.portions?.length > 0 && (
                             <div className="diary-portions">
                                 <span className="diary-portions-label">Porciones verificables</span>
@@ -370,10 +454,10 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
                             </div>
                         )}
                         <Quantity value={form.grams} unit={activeUnit} onChange={value => formField('grams', value)} />
-                        {mode === 'manual' ? (
+                        {(mode === 'manual' || editingIsManual) ? (
                             <div className="diary-fields-grid">
                                 {metrics.map(({ key, label, unit }) => (
-                                    <label key={key}>{key === 'kcal' ? 'Calorías (kcal)' : `${label} (${unit})`}
+                                    <label key={key}>{key === 'kcal' ? `Calorías (kcal${editingIsManual ? ` / ${amount(editing.baseGrams)}${activeUnit}` : ''})` : `${label} (${unit})`}
                                         <input type="number" inputMode="decimal" min="0" max={key === 'kcal' ? 100000 : 10000}
                                             step="any" required value={form[key]} onChange={e => formField(key, e.target.value)} />
                                     </label>
@@ -417,10 +501,12 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
                         </div>
                     ) : (
                         <div className="diary-sheet-actions">
-                            <button type="submit" className="diary-primary" disabled={busy}>{busy ? 'Guardando…' : editing ? 'Guardar porción' : attempted ? 'Reintentar registro' : 'Confirmar alimento'}</button>
+                            <button type="submit" className="diary-primary" disabled={busy}>{busy ? 'Guardando…' : editing ? (editingMetaChanged ? 'Guardar cambios' : 'Guardar porción') : attempted ? 'Reintentar registro' : 'Confirmar alimento'}</button>
                             {editing
                                 ? <button type="button" className="diary-danger" disabled={busy} onClick={() => setDeleting(true)}><Trash2 size={17} aria-hidden /> Eliminar alimento</button>
-                                : !attempted && <button type="button" className="diary-back" disabled={busy} onClick={() => setMode(mode === 'portion' ? 'search' : 'choice')}><ArrowLeft size={17} aria-hidden /> Volver</button>}
+                                : attempted
+                                    ? <button type="button" className="diary-back" disabled={busy} onClick={() => { setAttempted(false); setRequestId(crypto.randomUUID()); }}>Editar datos</button>
+                                    : <button type="button" className="diary-back" disabled={busy} onClick={() => setMode(mode === 'portion' ? 'search' : 'choice')}><ArrowLeft size={17} aria-hidden /> Volver</button>}
                         </div>
                     )}
                 </form>
@@ -432,7 +518,12 @@ export function FoodSheet({ meal: initialMeal, editing, date, ownerId, busy, onC
 export function DiaryPreferenceSheet({ preferences, activity, busy, onClose, onWrite, onOpenWizard }) {
     const [draft, setDraft] = useState(preferences);
     const [error, setError] = useState('');
-    const field = (key, value) => setDraft(previous => ({ ...previous, [key]: value }));
+    const field = (key, value) => setDraft(previous => {
+        if (key === 'kcal' && previous.energyProfile && Number(value) !== Number(previous.energyProfile?.estimate?.baseTargetKcal ?? previous.energyProfile?.estimate?.targetKcal)) {
+            return { ...previous, [key]: value, energyProfile: { ...previous.energyProfile, manualKcalOverride: true } };
+        }
+        return { ...previous, [key]: value };
+    });
     const save = async event => {
         event.preventDefault();
         setError('');
@@ -455,7 +546,7 @@ export function DiaryPreferenceSheet({ preferences, activity, busy, onClose, onW
                         >
                             <Sparkles size={18} aria-hidden />
                             <span>
-                                <strong>{preferences?.energyProfile?.onboardingCompleted ? 'Recalcular calorías con IA' : 'Cuestionario de calorías con IA'}</strong>
+                                <strong>{preferences?.energyProfile?.onboardingCompleted ? 'Recalcular calorías' : 'Calcular meta calórica'}</strong>
                                 <small>Calcula tu meta diaria y macros en 5 pasos</small>
                             </span>
                             <ChevronRight size={17} aria-hidden />

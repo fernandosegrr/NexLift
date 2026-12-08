@@ -16,6 +16,8 @@ import {
     computeHypertrophySuggestion,
     suggestHypertrophyNextSet,
     resolveExerciseLoadStep,
+    resolveWeightIncrement,
+    computeWorkoutSuggestion,
     effectiveWorkoutSet,
     roundWorkoutWeight,
     parseRepRange
@@ -84,7 +86,8 @@ function estimate1RM(set) {
 // Deriva mejor anterior + sugerencia + sesiones de goal a partir de un array de
 // historial ya cargado (DESC). Extraída para reusar el caché de fetchDay sin un
 // GET /history extra por cada cambio de ejercicio.
-function deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseName, loadConfig = null) {
+// eslint-disable-next-line no-unused-vars
+function deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseName) {
     const sessions = (history || []).filter(s => Array.isArray(s?.sets) && s.sets.length > 0);
     if (sessions.length === 0) {
         return { previousBest: null, suggestion: null, goalSessions: [], lastSession: null };
@@ -116,6 +119,59 @@ function deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseN
 
     // S1 (entre sesiones): anclar en la sesión pasada, NO en un log parcial de hoy
     // (misma regla que GET /api/shortcuts/next-set). Si solo hay datos de hoy, cae a eso.
+    const increment = resolveWeightIncrement(muscleGroup, exerciseName);
+    const anchorSessions = priorSessions.length > 0 ? priorSessions : sessions;
+    const raw = computeWorkoutSuggestion(anchorSessions, targetReps, increment, phase);
+    const suggestion = (raw && phase === 'deload')
+        ? { ...raw, weight: roundWeight(raw.weight * 0.9, increment, raw.weight) }
+        : raw;
+
+    // goalPlanner espera ASC (regresión lineal: más viejo primero)
+    const goalSessions = sessions.slice().reverse().map(s => {
+        const validSets = s.sets.map(effectiveSet).filter(x => x.weight > 0 && x.reps > 0);
+        const bestSet = validSets.reduce(
+            (b, x) => (estimate1RM(x) > estimate1RM(b) ? x : b),
+            validSets[0]
+        );
+        return {
+            date: s.date,
+            best1RM: validSets.length ? estimate1RM(bestSet) : 0,
+            weight: bestSet?.weight,
+            reps: bestSet?.reps,
+            sets: validSets
+        };
+    });
+
+    return { previousBest, suggestion, goalSessions, lastSession };
+}
+
+function deriveHypertrophyHistory(history, targetReps, muscleGroup, phase, exerciseName, loadConfig = null) {
+    const sessions = (history || []).filter(s => Array.isArray(s?.sets) && s.sets.length > 0);
+    if (sessions.length === 0) {
+        return { previousBest: null, suggestion: null, goalSessions: [], lastSession: null };
+    }
+
+    const allSets = sessions.flatMap(s => s.sets).filter(Boolean);
+    if (allSets.length === 0) {
+        return { previousBest: null, suggestion: null, goalSessions: [], lastSession: null };
+    }
+    const previousBest = allSets.reduce(
+        (b, s) => (estimate1RM(s) > estimate1RM(b) ? s : b),
+        allSets[0]
+    );
+
+    const todayKey = mexicoCityDateStr();
+    const priorSessions = sessions.filter(
+        s => mexicoCityDateStr(new Date(s.date)) !== todayKey
+    );
+    const prior = priorSessions[0] || null;
+    const lastSession = prior
+        ? {
+            date: prior.date,
+            sets: [...(prior.sets || [])].sort((a, b) => (a.setNumber || 0) - (b.setNumber || 0))
+        }
+        : null;
+
     const anchorSessions = priorSessions.length > 0 ? priorSessions : sessions;
     const suggestion = computeHypertrophySuggestion(anchorSessions, targetReps, {
         muscleGroup,
@@ -124,7 +180,6 @@ function deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseN
         config: loadConfig
     });
 
-    // goalPlanner espera ASC (regresión lineal: más viejo primero)
     const goalSessions = sessions.slice().reverse().map(s => {
         const validSets = s.sets.map(effectiveSet).filter(x => x.weight > 0 && x.reps > 0);
         const bestSet = validSets.reduce(
@@ -169,7 +224,7 @@ function useExerciseHistory(exerciseId, targetReps, muscleGroup, phase, exercise
 
         function apply(history) {
             if (currentRequestRef.current !== requestId) return;
-            const derived = deriveHistoryDerived(history, targetReps, muscleGroup, phase, exerciseName, loadConfig);
+            const derived = deriveHypertrophyHistory(history, targetReps, muscleGroup, phase, exerciseName, loadConfig);
             setPreviousBest(derived.previousBest);
             setSuggestion(derived.suggestion);
             setGoalSessions(derived.goalSessions);
@@ -271,7 +326,7 @@ const SkeletonLoader = () => (
 const PHASE_BANNER = {
     deload: {
         title: 'Descarga',
-        desc: 'Sugerencias reducidas ~10% para facilitar la recuperación',
+        desc: 'Descarga (~-12% en escalones reales para facilitar recuperación)',
         Icon: AlertTriangle,
         wrapperClass: 'bg-[var(--warning)]/10 border-[var(--warning)]/20',
         titleClass: 'text-[var(--warning)]',
@@ -279,7 +334,7 @@ const PHASE_BANNER = {
     },
     intensification: {
         title: 'Intensificación',
-        desc: 'Menos reps, más peso en la sugerencia — buscando fuerza real',
+        desc: 'Enfoque de fuerza: exige completar el rango antes de subir carga',
         Icon: TrendingUp,
         wrapperClass: 'bg-[var(--primary)]/10 border-[var(--primary)]/20',
         titleClass: 'text-[var(--primary)]',
@@ -287,7 +342,7 @@ const PHASE_BANNER = {
     },
     accumulation: {
         title: 'Acumulación',
-        desc: 'Más reps por serie en la sugerencia — construyendo volumen',
+        desc: 'Construcción de volumen con doble progresión dentro del rango',
         Icon: Dumbbell,
         wrapperClass: 'bg-[var(--primary)]/10 border-[var(--primary)]/20',
         titleClass: 'text-[var(--primary)]',
@@ -295,46 +350,54 @@ const PHASE_BANNER = {
     }
 };
 
-// Guía de calentamiento — puramente informativa, no persiste nada (calienta "por tu
-// cuenta" y luego registra tus series de trabajo como siempre). Parte del mismo 1RM
-// estimado (Epley) que ya usa la Sugerencia/Mejor Anterior, y del mismo roundWeight
-// que ya usa el resto del archivo — sin matemática nueva.
+// Guía de calentamiento — puramente informativa, parte del peso de trabajo
+// objetivo (o respaldo proporcional al 1RM estimado) redondeado al escalón real.
 const RAMP_STEPS = [
-    { pct: 0.4, reps: 8 },
-    { pct: 0.6, reps: 5 },
-    { pct: 0.8, reps: 3 }
+    { pct: 0.5, reps: 6 },
+    { pct: 0.7, reps: 4 },
+    { pct: 0.85, reps: 2 }
 ];
 
-function WarmupCalculator({ base1RM, increment }) {
-    const [customPct, setCustomPct] = useState('75');
+function snapWarmupWeight(rawWeight, increment, availableLoads = []) {
+    if (!Number.isFinite(rawWeight) || rawWeight <= 0) return 0;
+    if (Array.isArray(availableLoads) && availableLoads.length > 0) {
+        return availableLoads.reduce((best, w) => (Math.abs(w - rawWeight) < Math.abs(best - rawWeight) ? w : best), availableLoads[0]);
+    }
+    return roundWeight(rawWeight, increment, rawWeight);
+}
 
-    if (!base1RM) return null;
+function WarmupCalculator({ workingWeight, base1RM, increment, availableLoads = [] }) {
+    const [customPct, setCustomPct] = useState('70');
+
+    const anchorWeight = workingWeight > 0 ? workingWeight : (base1RM ? base1RM * 0.78 : 0);
+    if (!anchorWeight) return null;
 
     const pctNum = parseFloat(customPct);
     const customWeight = pctNum > 0
-        ? roundWeight(base1RM * (pctNum / 100), increment, base1RM * (pctNum / 100))
+        ? snapWarmupWeight(anchorWeight * (pctNum / 100), increment, availableLoads)
         : null;
 
     return (
         <details className="text-[10px] text-[var(--text-secondary)] bg-[var(--bg-card)] rounded-2xl border border-[var(--border)]">
-            <summary className="p-2 cursor-pointer flex items-center gap-1 select-none">
-                <Percent size={10} className="text-[var(--primary)]" />
+            <summary className="p-2.5 min-h-[40px] cursor-pointer flex items-center gap-1 select-none">
+                <Percent size={11} className="text-[var(--primary)]" />
                 <span className="font-bold text-[var(--primary)]">Calculadora de calentamiento</span>
+                <span className="ml-auto text-[9px] opacity-75">sobre {Math.round(anchorWeight * 10) / 10} kg</span>
             </summary>
-            <div className="px-2 pb-3 space-y-2.5">
+            <div className="px-2.5 pb-3 space-y-2.5">
                 <div className="flex gap-2 pt-1">
                     {RAMP_STEPS.map(({ pct, reps }) => (
                         <div key={pct} className="flex-1 flex flex-col items-center gap-0.5 bg-[var(--bg-dark)]/50 rounded-lg px-2 py-1.5">
                             <span className="text-[9px] uppercase tracking-wide">{Math.round(pct * 100)}%</span>
                             <span className="text-sm font-bold tabular-nums text-[var(--text-primary)]">
-                                {roundWeight(base1RM * pct, increment, base1RM * pct)}kg
+                                {snapWarmupWeight(anchorWeight * pct, increment, availableLoads)}kg
                             </span>
                             <span className="text-[9px]">× {reps}</span>
                         </div>
                     ))}
                 </div>
                 <div className="flex items-center gap-2 pt-2 border-t border-[var(--border)]">
-                    <span>Peso a</span>
+                    <span>Serie a</span>
                     <input
                         type="number"
                         inputMode="numeric"
@@ -418,9 +481,11 @@ function WorkoutPage() {
     const [offlineContext, setOfflineContext] = useState(false);
 
     const currentExercise = workoutState.exercises[workoutState.currentIndex];
-    const preloadedHistory = currentExercise && historiesLoaded
-        ? (historyByExerciseId[currentExercise.id] ?? [])
-        : undefined;
+    const currentExerciseId = currentExercise?.id;
+    const preloadedHistory = useMemo(
+        () => (currentExerciseId && historiesLoaded ? (historyByExerciseId[currentExerciseId] ?? []) : undefined),
+        [currentExerciseId, historiesLoaded, historyByExerciseId]
+    );
     const currentLoadConfig = currentExercise ? (configByExerciseId[currentExercise.id] ?? null) : null;
     const { previousBest, suggestion, goalSessions, lastSession } = useExerciseHistory(
         currentExercise?.id,
@@ -502,7 +567,8 @@ function WorkoutPage() {
         };
         window.addEventListener('nexlift-availability-resume', resume);
         return () => window.removeEventListener('nexlift-availability-resume', resume);
-    });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [dayId, workoutState.exercises.length]);
 
     async function fetchDay() {
         if (dayRequestActive.current) return;
@@ -534,10 +600,8 @@ function WorkoutPage() {
 
                 const exercises = Array.isArray(day.exercises) ? day.exercises : [];
 
-                // Batch de historiales ANTES de exponer exercises al árbol React —
-                // así useExerciseHistory recibe preloadedHistory en el primer
-                // render del ejercicio y no dispara un GET extra en paralelo.
-                const [pairs, configPairs] = await Promise.all([
+                // Batch de historiales y configs reales sin 404 por ejercicio
+                const [pairs, remoteLoadConfigs] = await Promise.all([
                     Promise.all(
                         exercises.map(async (ex) => {
                             try {
@@ -548,24 +612,23 @@ function WorkoutPage() {
                             }
                         })
                     ),
-                    Promise.all(
-                        exercises.map(async (ex) => {
-                            try {
-                                const cfg = await api.coach(`/exercises/${ex.id}/config`);
-                                return [ex.id, cfg && typeof cfg === 'object' ? cfg : null];
-                            } catch {
-                                try {
-                                    const local = localStorage.getItem(`nexlift_load_step:${ex.id}`);
-                                    return [ex.id, local ? JSON.parse(local) : null];
-                                } catch {
-                                    return [ex.id, null];
-                                }
-                            }
-                        })
-                    )
+                    api.getExerciseLoadConfigs().catch(() => ({ configs: {}, byName: {} })),
                 ]);
                 const map = Object.fromEntries(pairs);
-                setConfigByExerciseId(Object.fromEntries(configPairs));
+                const resolvedConfigs = Object.fromEntries(exercises.map((ex) => {
+                    const nameKey = ex.name?.trim().toLowerCase();
+                    const remoteCfg = remoteLoadConfigs?.configs?.[ex.id] || (nameKey ? remoteLoadConfigs?.byName?.[nameKey] : null);
+                    if (remoteCfg) return [ex.id, remoteCfg];
+                    try {
+                        const canonKey = canonicalExerciseKey(ex.name);
+                        const scoped = localStorage.getItem(`nexlift_load_step:${user.id}:${canonKey}`)
+                            || localStorage.getItem(`nexlift_load_step:${ex.id}`);
+                        return [ex.id, scoped ? JSON.parse(scoped) : null];
+                    } catch {
+                        return [ex.id, null];
+                    }
+                }));
+                setConfigByExerciseId(resolvedConfigs);
                 const context = { ownerId: user.id, dayId, originalDay, exercises, dayName: day.dayName || '',
                     phase: routine.phase || null, historyByExerciseId: map };
                 if (indexedStorageEnabled) setDayContext(context);
@@ -670,6 +733,9 @@ function WorkoutPage() {
         }
 
         if (todayLog?.sets?.length) {
+            if (todayLog.sets.some(s => s.weightRight != null || s.repsRight != null)) {
+                setIsUnilateral(true);
+            }
             const loggedSets = todayLog.sets.map(s => ({
                 id: s.id,
                 // weight/reps null del API reventaban .toString() y crasheaban al reabrir
@@ -837,15 +903,34 @@ function WorkoutPage() {
         () => parseRepRange(currentExercise?.targetReps),
         [currentExercise?.targetReps]
     );
+    const activeRefWeight = useMemo(() => {
+        const w0 = parseFloat(sets[0]?.weight);
+        if (Number.isFinite(w0) && w0 > 0) return w0;
+        const lastW = Number(lastSession?.sets?.[0]?.weight);
+        return Number.isFinite(lastW) && lastW > 0 ? lastW : null;
+    }, [sets, lastSession]);
+
     const resolvedLoadStep = useMemo(
         () => resolveExerciseLoadStep({
             muscleGroup: currentExercise?.muscleGroup,
             exerciseName: currentExercise?.name,
             config: currentLoadConfig,
-            sessions: preloadedHistory
+            sessions: preloadedHistory,
+            currentWeight: activeRefWeight,
         }),
-        [currentExercise?.muscleGroup, currentExercise?.name, currentLoadConfig, preloadedHistory]
+        [currentExercise?.muscleGroup, currentExercise?.name, currentLoadConfig, preloadedHistory, activeRefWeight]
     );
+
+    const priorBestScore = useMemo(() => {
+        if (!Array.isArray(preloadedHistory) || preloadedHistory.length === 0) return null;
+        const todayKey = mexicoCityDateStr();
+        const priorSets = preloadedHistory
+            .filter(s => s && s.date && mexicoCityDateStr(new Date(s.date)) !== todayKey)
+            .flatMap(s => s.sets || [])
+            .filter(Boolean);
+        if (!priorSets.length) return null;
+        return priorSets.reduce((best, s) => Math.max(best, estimate1RM(s)), 0);
+    }, [preloadedHistory]);
 
     const handleSaveLoadConfig = useCallback(async ({ increment, availableLoads }) => {
         if (!currentExercise?.id) return;
@@ -859,10 +944,22 @@ function WorkoutPage() {
             increment,
             availableLoads
         };
+        const canonKey = canonicalExerciseKey(currentExercise.name);
+        const applyConfigLocally = (savedObj) => {
+            setConfigByExerciseId(curr => {
+                const next = { ...curr, [currentExercise.id]: savedObj };
+                for (const ex of workoutState.exercises) {
+                    if (canonicalExerciseKey(ex.name) === canonKey) next[ex.id] = savedObj;
+                }
+                return next;
+            });
+            try {
+                localStorage.setItem(`nexlift_load_step:${user.id}:${canonKey}`, JSON.stringify(savedObj));
+            } catch { /* ignore */ }
+        };
         try {
-            const saved = await api.coach(`/exercises/${currentExercise.id}/config`, payload, 'PUT');
-            setConfigByExerciseId(curr => ({ ...curr, [currentExercise.id]: saved }));
-            try { localStorage.setItem(`nexlift_load_step:${currentExercise.id}`, JSON.stringify(saved)); } catch { /* ignore */ }
+            const saved = await api.saveExerciseLoadConfig(currentExercise.id, payload);
+            applyConfigLocally(saved);
             setShowLoadStepModal(false);
             toast.success(
                 availableLoads.length
@@ -872,9 +969,8 @@ function WorkoutPage() {
                         : 'Salto automático activado'
             );
         } catch (err) {
-            if (err?.status === 404) {
-                setConfigByExerciseId(curr => ({ ...curr, [currentExercise.id]: payload }));
-                try { localStorage.setItem(`nexlift_load_step:${currentExercise.id}`, JSON.stringify(payload)); } catch { /* ignore */ }
+            if (err?.status === 404 || err?.isNetworkError) {
+                applyConfigLocally(payload);
                 setShowLoadStepModal(false);
                 toast.success(
                     availableLoads.length
@@ -889,7 +985,7 @@ function WorkoutPage() {
         } finally {
             setSavingLoadConfig(false);
         }
-    }, [currentExercise?.id, configByExerciseId, toast]);
+    }, [currentExercise?.id, currentExercise?.name, configByExerciseId, toast, user?.id, workoutState.exercises]);
 
     // Sugerencia por fila:
     // - Antes de completar ninguna: S1…Sn muestran la sugerencia entre sesiones (V2 hipertrofia)
@@ -969,16 +1065,19 @@ function WorkoutPage() {
             return next;
         });
         toast.success(`${sug.weight} kg × ${sug.reps}`);
-    }, [isAlreadyLogged, isUnilateral, toast]);
+        if (currentExercise?.id) {
+            api.logSuggestionApplied(currentExercise.id, sug.weight, sug.reps, workoutState.phase).catch(() => {});
+        }
+    }, [isAlreadyLogged, isUnilateral, toast, currentExercise?.id, workoutState.phase]);
 
     const copyWeightToAll = useCallback(() => {
         if (isAlreadyLogged || !sets[0]?.weight) return;
-        setSets(prev => prev.map(s => ({
+        setSets(prev => prev.map(s => (s.completed ? s : {
             ...s,
             weight: prev[0].weight,
             ...(isUnilateral && prev[0].weightR ? { weightR: prev[0].weightR } : {})
         })));
-        toast.success('Peso copiado a todas las series');
+        toast.success('Peso copiado a las series pendientes');
     }, [isAlreadyLogged, sets, toast, isUnilateral]);
 
     const applySuggestion = useCallback(() => {
@@ -1000,16 +1099,18 @@ function WorkoutPage() {
         api.logSuggestionApplied(currentExercise.id, suggestion.weight, suggestion.reps, workoutState.phase).catch(() => {});
     }, [isAlreadyLogged, suggestion, isUnilateral, toast, currentExercise, workoutState.phase, sets]);
 
-    function goToExercise(newIndex) {
+    function goToExercise(newIndex, options = {}) {
         if (newIndex < 0 || newIndex >= workoutState.exercises.length) return;
 
         // Scroll al inicio suavemente. El contenedor con scroll real es <main>
         // (ver Layout.jsx), no window — window.scrollTo aquí no hacía nada.
         document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
 
-        const currentExId = currentExercise.id;
-        const updatedWorkoutData = { ...workoutData, [currentExId]: sets };
-        setWorkoutData(updatedWorkoutData);
+        if (!options.skipSaveCurrent && currentExercise) {
+            const currentExId = currentExercise.id;
+            const updatedWorkoutData = { ...workoutData, [currentExId]: sets };
+            setWorkoutData(updatedWorkoutData);
+        }
         setWorkoutState(prev => ({ ...prev, currentIndex: newIndex }));
         loadExerciseData(workoutState.exercises[newIndex], newIndex);
     }
@@ -1057,7 +1158,7 @@ function WorkoutPage() {
         }
 
         const validSets = sets
-            .filter(s => s.weight !== '' && s.reps !== '')
+            .filter(s => s.weight !== '' && s.reps !== '' && parseFloat(s.weight) > 0 && parseInt(s.reps, 10) > 0)
             .map(s => {
                 const setData = {
                     ...(conflictResolutionEnabled && todayLogId && sessionBases[currentExercise.id]?.snapshot ? { id: s.id || crypto.randomUUID() } : {}),
@@ -1140,13 +1241,14 @@ function WorkoutPage() {
             if (navigator.vibrate) navigator.vibrate([50, 100, 50]);
 
             if (workoutState.currentIndex < workoutState.exercises.length - 1) {
-                setTimeout(() => goToExercise(workoutState.currentIndex + 1), 300);
+                const nextIndex = workoutState.currentIndex + 1;
+                setTimeout(() => goToExercise(nextIndex, { skipSaveCurrent: true }), 300);
             } else {
                 finishWorkout();
             }
         } catch (error) {
             console.error('Save error:', error);
-            toast.error(error.isStorageError ? error.message : 'Error al guardar; conserva los datos antes de salir');
+            toast.error(error?.message || 'Error al guardar; conserva los datos antes de salir');
         } finally {
             setUIState(prev => ({ ...prev, saving: false }));
         }
@@ -1214,6 +1316,7 @@ function WorkoutPage() {
     }
 
     async function finishWorkout() {
+        restTimer.stop();
         const summary = buildSessionSummary();
         if (!await saveToStorage({ ...workoutData, [currentExercise.id]: sets }, completedExerciseIds, skippedExerciseIds)) {
             toast.error('No se pudo conservar el borrador. Copia tus datos antes de salir.');
@@ -1369,10 +1472,25 @@ function WorkoutPage() {
                             </>
                         ) : (
                             <>
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Descansa</span>
+                                <button
+                                    type="button"
+                                    onClick={() => restTimer.adjust(-15)}
+                                    aria-label="Restar 15 segundos"
+                                    className="px-2 py-1 text-[11px] font-bold rounded-full bg-white/10 hover:bg-white/20 active:scale-90 tabular-nums"
+                                >
+                                    -15s
+                                </button>
                                 <span className="font-bold text-lg tabular-nums leading-none" role="timer">
                                     {Math.floor(restTimer.secondsLeft / 60)}:{String(restTimer.secondsLeft % 60).padStart(2, '0')}
                                 </span>
+                                <button
+                                    type="button"
+                                    onClick={() => restTimer.adjust(30)}
+                                    aria-label="Sumar 30 segundos"
+                                    className="px-2 py-1 text-[11px] font-bold rounded-full bg-white/10 hover:bg-white/20 active:scale-90 tabular-nums"
+                                >
+                                    +30s
+                                </button>
                             </>
                         )}
                         <button
@@ -1484,13 +1602,15 @@ function WorkoutPage() {
                 <div className="flex items-center justify-center gap-2 flex-wrap">
                     <button
                         type="button"
+                        disabled={isAlreadyLogged}
                         onClick={() => {
+                            if (isAlreadyLogged) return;
                             if (indexedStorageEnabled) setExerciseModes(prev => ({ ...prev, [currentExercise.id]: !isUnilateral }));
                             setIsUnilateral(!isUnilateral);
                         }}
                         aria-pressed={isUnilateral}
                         data-liquid-lens="pill"
-                        className={`workout-pill-btn liquid-surface min-h-[44px] px-4 py-1.5 text-xs font-bold transition-transform active:scale-95 ${isUnilateral
+                        className={`workout-pill-btn liquid-surface min-h-[44px] px-4 py-1.5 text-xs font-bold transition-transform active:scale-95 disabled:opacity-50 ${isUnilateral
                             ? 'text-orange-300'
                             : 'text-[var(--text-primary)]/90'
                         }`}
@@ -1500,10 +1620,11 @@ function WorkoutPage() {
                     {currentExercise && (
                         <button
                             type="button"
+                            disabled={isAlreadyLogged}
                             onClick={() => setShowLoadStepModal(true)}
                             aria-label="Configurar salto de peso"
                             data-liquid-lens="pill"
-                            className="workout-pill-btn liquid-surface min-h-[44px] px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)]/90 inline-flex items-center gap-1.5 transition-transform active:scale-95"
+                            className="workout-pill-btn liquid-surface min-h-[44px] px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)]/90 inline-flex items-center gap-1.5 transition-transform active:scale-95 disabled:opacity-50"
                         >
                             <SlidersHorizontal size={13} className="text-[var(--primary)]" aria-hidden />
                             <span>
@@ -1585,6 +1706,95 @@ function WorkoutPage() {
                 </div>
             )}
 
+            {/* Prescripción unificada ARRIBA de Serie 1 */}
+            {!isAlreadyLogged && (suggestion || Object.values(suggestionByIndex).some(s => s?.source === 'intra') || lastSession || previousBest) && (() => {
+                const intraEntry = Object.entries(suggestionByIndex).find(([, val]) => val?.source === 'intra');
+                const activePresc = intraEntry ? { index: Number(intraEntry[0]), ...intraEntry[1] } : suggestion ? { index: 0, ...suggestion } : null;
+                return (
+                    <section className="mb-3 bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl p-3 space-y-2">
+                        {activePresc ? (
+                            <div className="flex items-center justify-between gap-2.5">
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--primary)] uppercase tracking-wide">
+                                        <Sparkles size={12} aria-hidden />
+                                        <span>{activePresc.source === 'intra' ? `Siguiente (Serie ${activePresc.index + 1})` : 'Prescripción de hoy'}</span>
+                                    </div>
+                                    <p className="text-base font-extrabold text-[var(--text-primary)] tabular-nums mt-0.5">
+                                        {activePresc.source === 'intra'
+                                            ? `Objetivo: ${activePresc.weight} kg × ${activePresc.reps}`
+                                            : `Sugerido: ${activePresc.weight} kg × ${activePresc.reps}`}
+                                    </p>
+                                    {activePresc.rationale && (
+                                        <p className="text-xs text-[var(--text-secondary)] leading-snug mt-0.5">
+                                            {activePresc.rationale}
+                                        </p>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => activePresc.source === 'intra' ? applySetSuggestion(activePresc.index, activePresc) : applySuggestion()}
+                                    className="shrink-0 min-h-[44px] px-3.5 py-2 rounded-xl bg-[var(--primary)]/15 border border-[var(--primary)]/35 text-xs font-bold text-[var(--primary)] active:scale-95 transition-transform"
+                                >
+                                    {activePresc.source === 'intra' ? `Aplicar S${activePresc.index + 1}` : 'Aplicar'}
+                                </button>
+                            </div>
+                        ) : null}
+
+                        <details className="group border-t border-[var(--border)]/70 pt-2">
+                            <summary className="cursor-pointer flex items-center justify-between text-xs text-[var(--text-secondary)] font-semibold select-none min-h-[34px] list-none [&::-webkit-details-marker]:hidden">
+                                <span>Última sesión, mejor marca y calentamiento</span>
+                                <span className="text-[10px] opacity-80 group-open:hidden">ver más</span>
+                            </summary>
+                            <div className="pt-2 space-y-2">
+                                {workoutState.phase && PHASE_BANNER[workoutState.phase] && (
+                                    <p className={`text-xs ${PHASE_BANNER[workoutState.phase].descClass}`}>
+                                        {PHASE_BANNER[workoutState.phase].desc}
+                                    </p>
+                                )}
+                                {lastSession?.sets?.length > 0 && (
+                                    <div className="bg-[var(--bg-dark)]/60 border border-[var(--border)] rounded-xl px-3 py-2">
+                                        <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--text-secondary)] mb-1.5">
+                                            Última sesión
+                                            <span className="font-medium normal-case tracking-normal ml-1 opacity-80">
+                                                · {new Date(lastSession.date).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}
+                                            </span>
+                                        </p>
+                                        <div className="flex gap-1.5 flex-wrap">
+                                            {lastSession.sets.map((s, idx) => {
+                                                const rir = storedRpeToFormRir(s.rpe);
+                                                const unilateralLabel = s.weightRight != null || s.repsRight != null
+                                                    ? `I ${s.weight}×${s.reps} · D ${s.weightRight ?? s.weight}×${s.repsRight ?? s.reps}`
+                                                    : `${s.weight}×${s.reps}`;
+                                                return (
+                                                    <span
+                                                        key={idx}
+                                                        className="text-[11px] font-mono font-semibold bg-[var(--bg-card)] border border-[var(--border)] px-2 py-1 rounded-lg tabular-nums"
+                                                    >
+                                                        {unilateralLabel}{rir != null ? ` · RIR${rir}` : ''}
+                                                    </span>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
+                                {previousBest && (
+                                    <div className="flex items-center justify-between text-xs bg-[var(--bg-dark)]/40 border border-[var(--border)] rounded-xl px-3 py-2">
+                                        <span className="text-[var(--text-secondary)] font-semibold">Mejor marca histórica</span>
+                                        <span className="font-bold tabular-nums text-[var(--text-primary)]">{previousBest.weight} kg × {previousBest.reps}</span>
+                                    </div>
+                                )}
+                                <WarmupCalculator
+                                    workingWeight={suggestion?.weight || lastSession?.sets?.[0]?.weight || 0}
+                                    base1RM={(suggestion || previousBest) ? estimate1RM(suggestion || previousBest) : 0}
+                                    increment={resolvedLoadStep.step}
+                                    availableLoads={resolvedLoadStep.availableLoads}
+                                />
+                            </div>
+                        </details>
+                    </section>
+                );
+            })()}
+
             <h2 className="workout-set-heading">Series <span>{sets.filter(set => set.completed).length} de {sets.length}</span></h2>
             <div className="space-y-2.5">
                 {sets.map((set, i) => (
@@ -1596,7 +1806,7 @@ function WorkoutPage() {
                         onToggle={toggleComplete}
                         onSetRIR={setRIR}
                         isLocked={isAlreadyLogged}
-                        previousBestScore={previousBest ? estimate1RM(previousBest) : null}
+                        previousBestScore={priorBestScore ?? (previousBest ? estimate1RM(previousBest) : null)}
                         isUnilateral={isUnilateral}
                         lastSet={lastSession?.sets?.[i] || null}
                         setSuggestion={suggestionByIndex[i] || null}
@@ -1604,6 +1814,26 @@ function WorkoutPage() {
                     />
                 ))}
             </div>
+            {!isAlreadyLogged && (
+                <div className="flex items-center justify-center gap-2 mt-3">
+                    <button
+                        type="button"
+                        onClick={() => setSets(prev => [...prev, makeEmptySet()])}
+                        className="text-xs font-bold text-[var(--primary)] bg-[var(--bg-card)] border border-[var(--border)] px-3.5 py-2 rounded-full min-h-[40px] active:scale-95"
+                    >
+                        + Añadir serie
+                    </button>
+                    {sets.length > (currentExercise?.targetSets || 1) && !sets[sets.length - 1]?.completed && (
+                        <button
+                            type="button"
+                            onClick={() => setSets(prev => prev.slice(0, -1))}
+                            className="text-xs font-semibold text-[var(--text-secondary)] bg-[var(--bg-card)] border border-[var(--border)] px-3.5 py-2 rounded-full min-h-[40px] active:scale-95"
+                        >
+                            Quitar última
+                        </button>
+                    )}
+                </div>
+            )}
 
             {/* Pregunta RIR obligatoria al completar serie */}
             {rirPrompt && <RirDialog index={rirPrompt.index} onClose={() => setRirPrompt(null)} onAnswer={answerRirPrompt} />}
@@ -1704,84 +1934,7 @@ function WorkoutPage() {
                 )}
             </div>
 
-            {/* Historial y sugerencias del ejercicio */}
-            {!isAlreadyLogged && (previousBest || suggestion || lastSession) && (
-                <details className="mb-3 bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl group">
-                    <summary className="px-3 py-3 min-h-[44px] cursor-pointer flex items-center gap-2 select-none list-none [&::-webkit-details-marker]:hidden">
-                        <Sparkles size={14} className="text-[var(--primary)] shrink-0" aria-hidden />
-                        <span className="font-bold text-sm text-[var(--text-primary)] flex-1">
-                            {suggestion
-                                ? `Sugerido: ${suggestion.weight} kg × ${suggestion.reps}`
-                                : 'Coach / historial'}
-                        </span>
-                        <span className="text-[10px] text-[var(--text-secondary)] group-open:hidden">tocar</span>
-                    </summary>
-                    <div className="px-3 pb-3 space-y-2 border-t border-[var(--border)] pt-2">
-                        {workoutState.phase && PHASE_BANNER[workoutState.phase] && (
-                            <p className={`text-xs ${PHASE_BANNER[workoutState.phase].descClass}`}>
-                                {PHASE_BANNER[workoutState.phase].desc}
-                            </p>
-                        )}
-                        {lastSession?.sets?.length > 0 && (
-                            <div className="bg-[var(--bg-dark)]/60 border border-[var(--border)] rounded-xl px-3 py-2">
-                                <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--text-secondary)] mb-1.5">
-                                    Última sesión
-                                    <span className="font-medium normal-case tracking-normal ml-1 opacity-80">
-                                        · {new Date(lastSession.date).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}
-                                    </span>
-                                </p>
-                                <div className="flex gap-1.5 flex-wrap">
-                                    {lastSession.sets.map((s, i) => (
-                                        <span
-                                            key={i}
-                                            className="text-[11px] font-mono font-semibold bg-[var(--bg-card)] border border-[var(--border)] px-2 py-1 rounded-lg tabular-nums"
-                                        >
-                                            {s.weight}×{s.reps}
-                                        </span>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                        <div className="bg-[var(--bg-dark)]/40 border border-[var(--border)] rounded-2xl p-1 flex divide-x divide-[var(--border)]">
-                            {previousBest && (
-                                <div className="flex-1 p-3 flex flex-col items-center">
-                                    <span className="text-[10px] uppercase text-[var(--text-secondary)] font-bold mb-1">Mejor ant.</span>
-                                    <div className="flex items-end gap-1 text-[var(--text-primary)]">
-                                        <span className="text-lg font-bold tabular-nums">{previousBest.weight}</span>
-                                        <span className="text-xs mb-1 text-[var(--text-secondary)]">kg</span>
-                                        <span className="mx-1 text-[var(--border)]">/</span>
-                                        <span className="text-lg font-bold tabular-nums">{previousBest.reps}</span>
-                                    </div>
-                                </div>
-                            )}
-                            {suggestion && (
-                                <button
-                                    type="button"
-                                    onClick={applySuggestion}
-                                    className="flex-1 p-3 flex flex-col items-center hover:bg-[var(--bg-dark)] transition-colors active:scale-95 text-[var(--success)]"
-                                >
-                                    <span className="text-[10px] uppercase font-bold mb-1 flex items-center gap-1">
-                                        Aplicar <Sparkles size={10} aria-hidden />
-                                    </span>
-                                    <div className="flex items-end gap-1">
-                                        <span className="text-2xl font-black tracking-tight leading-none">{suggestion.weight}</span>
-                                        <span className="text-xs mb-0.5 font-bold">kg</span>
-                                        <span className="mx-1 text-[var(--border)]">/</span>
-                                        <span className="text-lg font-bold">{suggestion.reps}</span>
-                                    </div>
-                                </button>
-                            )}
-                        </div>
-                        {suggestion?.rationale && (
-                            <p className="text-[11px] text-[var(--text-secondary)] leading-snug px-0.5">{suggestion.rationale}</p>
-                        )}
-                        <WarmupCalculator
-                            base1RM={estimate1RM(suggestion || previousBest)}
-                            increment={resolvedLoadStep.step}
-                        />
-                    </div>
-                </details>
-            )}
+            {/* Bottom action spacing */}
 
             {/* History Modal */}
             {uiState.showHistory && (

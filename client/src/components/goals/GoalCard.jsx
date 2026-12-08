@@ -6,7 +6,7 @@ import { computeGoalPrediction, computeGoalProgress, filterVisibleWeeks } from '
 
 // --- COMPONENTES AUXILIARES ---
 
-function WeekRow({ weekData, isCompleted, isManuallyCompleted, onToggle, id }) {
+function WeekRow({ weekData, isCompleted, isManuallyCompleted, onToggle, id, disabled = false }) {
     const [expanded, setExpanded] = useState(false);
     const isDone = isCompleted || isManuallyCompleted;
 
@@ -31,12 +31,13 @@ function WeekRow({ weekData, isCompleted, isManuallyCompleted, onToggle, id }) {
                 <div className="flex items-center gap-4">
                     <button
                         type="button"
+                        disabled={disabled}
                         aria-label={isDone ? `Desmarcar semana ${weekData.week}` : `Marcar semana ${weekData.week} completada`}
                         onClick={(e) => {
                             e.stopPropagation();
                             onToggle(!isManuallyCompleted);
                         }}
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors border ${isDone
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors border disabled:opacity-50 ${isDone
                             ? 'bg-green-500 text-black border-green-500 hover:bg-green-400'
                             : 'bg-[var(--bg-dark)] text-[var(--text-secondary)] border-[var(--border)] hover:border-white'
                             }`}
@@ -268,6 +269,7 @@ export default function GoalCard({ goal, history, onDelete, onUpdate }) {
                                         weekData={weekData}
                                         isCompleted={false}
                                         isManuallyCompleted={false}
+                                        disabled={toggling != null}
                                         onToggle={(completed) => handleToggleWeek(weekData.week, completed)}
                                     />
                                 ))}

@@ -153,7 +153,9 @@ export function ActivitySection({
                         <div className="diary-workout-burn-actions">
                             {burnedToday?.strengthApplied && !workoutBurn.isOutdated ? (
                                 <span className="diary-applied-pill">
-                                    <Check size={14} aria-hidden /> Sumado ({amount(burnedToday.strengthKcal, true)} kcal)
+                                    <Check size={14} aria-hidden /> {hasEnergyProfile && burnedToday?.includeInBudget === false
+                                        ? `Registrado en meta fija (${amount(burnedToday.strengthKcal, true)} kcal)`
+                                        : `Sumado (${amount(burnedToday.strengthKcal, true)} kcal)`}
                                 </span>
                             ) : (
                                 dayEditable && workoutBurn.totalKcal > 0 && (
@@ -175,7 +177,7 @@ export function ActivitySection({
                                 disabled={busy}
                                 onClick={onWorkoutBurn}
                             >
-                                <Sparkles size={14} aria-hidden /> {hasStrengthLogs ? 'Ver por rep / IA' : 'Editar kcal'}
+                                <Sparkles size={14} aria-hidden /> {hasStrengthLogs ? (activity?.aiAvailable ? 'Ver por rep / IA' : 'Ver detalle por rep') : 'Editar kcal'}
                             </button>
                         </div>
                     </div>
@@ -228,15 +230,17 @@ export function ActivitySection({
                                         <Trash2 size={16} aria-hidden />
                                     </button>
                                 )}
-                                <button
-                                    type="button"
-                                    className="diary-icon"
-                                    aria-label={`Editar duración de ${session.title}`}
-                                    disabled={busy}
-                                    onClick={() => onDuration(session)}
-                                >
-                                    <PencilLine size={17} aria-hidden />
-                                </button>
+                                {dayEditable && (
+                                    <button
+                                        type="button"
+                                        className="diary-icon"
+                                        aria-label={`Editar duración de ${session.title}`}
+                                        disabled={busy}
+                                        onClick={() => onDuration(session)}
+                                    >
+                                        <PencilLine size={17} aria-hidden />
+                                    </button>
+                                )}
                             </div>
                         </div>
                     );

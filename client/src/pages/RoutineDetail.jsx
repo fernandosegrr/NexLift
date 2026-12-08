@@ -66,6 +66,8 @@ export default function RoutineDetail() {
         );
     }
 
+    const isTrashRoutine = routine.name === 'ARCHIVED_HISTORY_DO_NOT_DELETE';
+
     return (
         <div className="space-y-6 animate-fade-in max-w-lg mx-auto">
             <RemoteStatus fetching={remote.isFetching} stale={remote.isStale} error={remote.error} updatedAt={remote.dataUpdatedAt} retry={() => { void remote.refetch(); }} />
@@ -82,17 +84,19 @@ export default function RoutineDetail() {
                 {/* CORRECCIÓN: flex-wrap y manejo de anchos para evitar desbordamiento */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <h1 className="text-2xl font-bold break-words flex-1 min-w-0">
-                        {routine.name}
+                        {isTrashRoutine ? 'Historial archivado' : routine.name}
                     </h1>
-                    <Link
-                        to={`/routines/${id}/edit`}
-                        className="shrink-0 bg-[var(--primary)] text-[var(--on-primary)] px-3 py-1 rounded-lg text-sm font-medium hover:bg-opacity-80 transition-colors flex items-center gap-2 self-start sm:self-auto"
-                    >
-                        <Pencil size={16} /> EDITAR
-                    </Link>
+                    {!isTrashRoutine && (
+                        <Link
+                            to={`/routines/${id}/edit`}
+                            className="shrink-0 bg-[var(--primary)] text-[var(--on-primary)] px-3 py-1 rounded-lg text-sm font-medium hover:bg-opacity-80 transition-colors flex items-center gap-2 self-start sm:self-auto"
+                        >
+                            <Pencil size={16} /> EDITAR
+                        </Link>
+                    )}
                 </div>
 
-                {routine.description && (
+                {routine.description && !isTrashRoutine && (
                     <p className="text-[var(--text-secondary)] mt-1">{routine.description}</p>
                 )}
             </div>
@@ -172,7 +176,7 @@ export default function RoutineDetail() {
                                 <span className="shrink-0 text-sm font-medium text-[var(--text-secondary)] bg-[var(--bg-dark)] px-3 py-1 rounded-lg border border-[var(--border)] self-start sm:self-auto">
                                     ☕ Día de descanso
                                 </span>
-                            ) : (
+                            ) : !isTrashRoutine && (
                                 <Link
                                     to={`/workout/${day.id}`}
                                     className="shrink-0 btn-primary flex items-center gap-2 text-sm py-2 px-4 w-full sm:w-auto justify-center bg-[var(--primary)] rounded-lg text-[var(--on-primary)]"

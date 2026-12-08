@@ -1,4 +1,4 @@
-import { matchStandard, STRENGTH_LEVELS } from '../data/strengthStandards';
+import { matchStandard, getRatiosForSex, STRENGTH_LEVELS } from '../data/strengthStandards';
 
 // 1RM estimado (Epley)
 export function epley1RM(weight, reps) {
@@ -10,12 +10,12 @@ export function epley1RM(weight, reps) {
 
 // Clasifica un levantamiento contra los estándares por peso corporal.
 // Devuelve null si no hay estándar para ese ejercicio o falta el peso corporal.
-export function classifyLift(name, oneRM, bodyweight) {
+export function classifyLift(name, oneRM, bodyweight, sex = 'male') {
     const std = matchStandard(name);
     if (!std || !bodyweight || bodyweight <= 0 || !oneRM || oneRM <= 0) return null;
 
     const ratio = oneRM / bodyweight;
-    const ratios = std.ratios;
+    const ratios = getRatiosForSex(std, sex);
 
     // Índice del nivel alcanzado (-1 = aún por debajo del primer umbral)
     let idx = -1;

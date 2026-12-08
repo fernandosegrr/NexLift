@@ -117,6 +117,7 @@ function validateEstimateSnapshot(raw) {
         'source', 'model', 'bmr', 'driReferenceKcal', 'neatTdee', 'weeklyAvgTdee',
         'avgTrainingSessionKcal', 'deltaKcal', 'baseTargetKcal', 'targetKcal',
         'trainingDayTargetKcal', 'rangeMin', 'rangeMax', 'proteinG', 'carbsG', 'fatG',
+        'fiberG', 'waterMl', 'ffmKg',
         'includeActivityInTarget', 'isYouthGuidance', 'summary', 'tips',
     ];
     const e = object(raw, allowed);
@@ -131,9 +132,11 @@ function validateEstimateSnapshot(raw) {
         if (e[key] != null) out[key] = limit(e[key], 0, 20000);
     }
     if (e.deltaKcal != null) out.deltaKcal = limit(e.deltaKcal, -5000, 5000);
-    for (const key of ['proteinG', 'carbsG', 'fatG']) {
+    for (const key of ['proteinG', 'carbsG', 'fatG', 'fiberG']) {
         if (e[key] != null) out[key] = limit(e[key], 0, 2000);
     }
+    if (e.waterMl != null) out.waterMl = limit(e.waterMl, 0, 20000);
+    if (e.ffmKg != null) out.ffmKg = limit(e.ffmKg, 15, 250);
     if (e.includeActivityInTarget != null) {
         if (typeof e.includeActivityInTarget !== 'boolean') invalid();
         out.includeActivityInTarget = e.includeActivityInTarget;
@@ -156,7 +159,7 @@ export function validateEnergyProfile(raw) {
         'equation', 'level', 'heightCm',
         'weightKg', 'age', 'bodyFatPct', 'goal', 'pace',
         'trainingDaysPerWeek', 'sessionMinutes', 'extraCardio', 'sleepHours', 'notes',
-        'includeActivityInTarget', 'onboardingCompleted', 'estimatedAt', 'estimate',
+        'includeActivityInTarget', 'manualKcalOverride', 'onboardingCompleted', 'estimatedAt', 'estimate',
     ];
     const p = object(raw, allowed);
     if (!['female', 'male'].includes(p.equation) || !energyLevels.includes(p.level)) invalid();
@@ -187,6 +190,10 @@ export function validateEnergyProfile(raw) {
     if (p.includeActivityInTarget != null) {
         if (typeof p.includeActivityInTarget !== 'boolean') invalid();
         out.includeActivityInTarget = p.includeActivityInTarget;
+    }
+    if (p.manualKcalOverride != null) {
+        if (typeof p.manualKcalOverride !== 'boolean') invalid();
+        out.manualKcalOverride = p.manualKcalOverride;
     }
     if (p.onboardingCompleted != null) {
         if (typeof p.onboardingCompleted !== 'boolean') invalid();

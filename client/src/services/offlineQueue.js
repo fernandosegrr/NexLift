@@ -94,7 +94,25 @@ export function removeFromQueue(id) {
         else {
             const raw = localStorage.getItem(QUEUE_KEY);
             const legacy = raw ? JSON.parse(raw) : [];
-            localStorage.setItem(QUEUE_KEY, JSON.stringify(legacy.filter(item => item.id !== id)));
+            localStorage.setItem(QUEUE_KEY, JSON.stringify(legacy.filter((item, i) => (item?.id ?? `legacy-${i}`) !== id)));
+        }
+    } catch (cause) { throw failStorage(cause); }
+    notify();
+}
+export function removeQueueItem(id) {
+    return removeFromQueue(id);
+}
+export function clearFailedQueueItems(ownerId = null) {
+    try {
+        const items = getQueue({ includeSynced: true });
+        for (const item of items) {
+            if (item.legacy) {
+                if (!ownerId || item.ownerId == null || item.ownerId === ownerId) removeFromQueue(item.id);
+                continue;
+            }
+            if ((ownerId == null || item.ownerId === ownerId) && ['blocked', 'conflict', 'temporary_error', 'paused'].includes(item.status)) {
+                localStorage.removeItem(`${ITEM_PREFIX}${item.id}`);
+            }
         }
     } catch (cause) { throw failStorage(cause); }
     notify();

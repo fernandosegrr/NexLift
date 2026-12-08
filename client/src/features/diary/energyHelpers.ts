@@ -32,6 +32,7 @@ export interface StepsContext {
     equation?: 'male' | 'female' | string | null;
 }
 
+export type EnergyGoal = 'cut' | 'recomp' | 'maintain' | 'bulk' | 'performance' | string | null | undefined;
 export type CalorieBudgetStatus = 'no_goal' | 'empty' | 'under' | 'on_target' | 'over';
 export type MealId = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
 
@@ -152,6 +153,7 @@ export function computeBudgetState(
     activityBonusKcal: number,
     consumedKcal: number,
     hasEntries: boolean,
+    goal: EnergyGoal = null,
 ): CalorieBudgetSummary {
     const base = typeof baseTargetKcal === 'number' && Number.isFinite(baseTargetKcal) && baseTargetKcal > 0
         ? Math.round(baseTargetKcal)
@@ -161,11 +163,15 @@ export function computeBudgetState(
     const adjusted = base != null ? base + bonus : null;
     const remaining = adjusted != null ? adjusted - consumed : null;
 
+    // Margen sensible al objetivo: en déficit prioriza no pasarse (+4%), en volumen permite algo más arriba (+8%) sin pasarse corto
+    const lowerRatio = goal === 'bulk' || goal === 'performance' ? 0.94 : 0.92;
+    const upperRatio = goal === 'bulk' || goal === 'performance' ? 1.08 : 1.04;
+
     let status: CalorieBudgetStatus = 'no_goal';
     if (adjusted != null) {
         if (!hasEntries) status = 'empty';
-        else if (consumed > adjusted * 1.04) status = 'over';
-        else if (consumed >= adjusted * 0.92) status = 'on_target';
+        else if (consumed > adjusted * upperRatio) status = 'over';
+        else if (consumed >= adjusted * lowerRatio) status = 'on_target';
         else status = 'under';
     }
 

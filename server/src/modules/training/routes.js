@@ -1,4 +1,6 @@
 import { trainingLoadVolume } from '../../generated/training.cjs';
+import { canonicalExerciseKey } from '../../utils/exerciseName.js';
+import { computeDailyEnergyEstimate } from '../diary/energyEngine.js';
 import { mexicoCityDateStr } from '../../logic.js';
 import { mexicoCityDayBounds } from '../../logic.js';
 import { dayOfWeekFromDateStr } from '../../logic.js';
@@ -9,7 +11,7 @@ import { detectPlateauForExercise } from '../../logic.js';
 import { scheduledRestWeekdays } from '../../logic.js';
 import { setPrivateCache } from '../../app/cache.js';
 
-export function registerRoutes(app, { prisma, authMiddleware, resolveOrGenerateAiRoutineDay, HISTORY_SESSIONS_WINDOW , console }) {
+export function registerRoutes(app, { prisma, authMiddleware, HISTORY_SESSIONS_WINDOW, config , console }) {
 app.get('/api/stats/routine/:id', authMiddleware, async (req, res) => {
     try {
         const routine = await prisma.routine.findFirst({
@@ -78,17 +80,17 @@ app.get('/api/stats/routine/:id', authMiddleware, async (req, res) => {
 app.get('/api/stats/overview', authMiddleware, async (req, res) => {
     try {
         const todayBounds = mexicoCityDayBounds();
-        const thirtyDaysAgo = new Date(todayBounds.start.getTime() - 30 * 24 * 60 * 60 * 1000);
+        const thirtyDaysAgo = new Date(todayBounds.start.getTime() - 29 * 24 * 60 * 60 * 1000);
         const yearAgo = new Date(todayBounds.start.getTime() - 365 * 24 * 60 * 60 * 1000);
         const weekAgo = new Date(todayBounds.start.getTime() - 7 * 24 * 60 * 60 * 1000);
         const thirtyDaysAgoStr = mexicoCityDateStr(thirtyDaysAgo);
 
-        const [totalWorkouts, totalRoutines, totalPRs, recentWorkouts, recentRestLogs, activeRoutine, weekSets] = await Promise.all([
+        const [totalWorkouts, totalRoutines, totalPRs, recentWorkouts, recentRestLogs, recentCardioLogs, activeRoutine, weekSets] = await Promise.all([
             prisma.workoutLog.count({
                 where: { exercise: { routineDay: { routine: { userId: req.userId } } } }
             }),
             prisma.routine.count({
-                where: { userId: req.userId }
+                where: { userId: req.userId, name: { not: 'ARCHIVED_HISTORY_DO_NOT_DELETE' } }
             }),
             prisma.personalRecord.count({
                 where: { userId: req.userId }
@@ -107,6 +109,14 @@ app.get('/api/stats/overview', authMiddleware, async (req, res) => {
                 },
                 select: { date: true }
             }),
+            prisma.cardioSession?.findMany({
+                where: {
+                    date: { gte: yearAgo },
+                    userId: req.userId,
+                    NOT: { activity: 'strength_burn' }
+                },
+                select: { date: true }
+            }).catch(() => []) ?? [],
             // Active routine: solo isRestDay/weekday para la racha (no ejercicios)
             prisma.routine.findFirst({
                 where: { userId: req.userId, isActive: true },
@@ -129,10 +139,11 @@ app.get('/api/stats/overview', authMiddleware, async (req, res) => {
             })
         ]);
 
-        // Días con actividad real registrada (fuerza o descanso logueado) — día calendario CDMX
+        // Días con actividad real registrada (fuerza, descanso o cardio logueado) — día calendario CDMX
         const uniqueDays = new Set([
             ...recentWorkouts.map(w => mexicoCityDateStr(w.date)),
-            ...recentRestLogs.map(r => mexicoCityDateStr(r.date))
+            ...recentRestLogs.map(r => mexicoCityDateStr(r.date)),
+            ...(recentCardioLogs || []).map(c => mexicoCityDateStr(c.date))
         ]);
 
         let trainingDaysLast30 = 0;
@@ -142,20 +153,23 @@ app.get('/api/stats/overview', authMiddleware, async (req, res) => {
 
         const restDaySet = scheduledRestWeekdays(activeRoutine?.days);
 
-        // Calculate current streak (up to 365 days)
-        // Scheduled rest days count as streak continuity automatically
+        // Calculate current streak (up to 365 days), sin racha fantasma antes del primer día real
         let streak = 0;
-        for (let i = 0; i < 365; i++) {
-            const checkDate = new Date(todayBounds.start.getTime() - i * 24 * 60 * 60 * 1000);
-            const dateStr = mexicoCityDateStr(checkDate);
-            const dayOfWeek = dayOfWeekFromDateStr(dateStr);
+        const earliestDay = uniqueDays.size > 0 ? [...uniqueDays].sort()[0] : null;
+        if (earliestDay) {
+            for (let i = 0; i < 365; i++) {
+                const checkDate = new Date(todayBounds.start.getTime() - i * 24 * 60 * 60 * 1000);
+                const dateStr = mexicoCityDateStr(checkDate);
+                if (dateStr < earliestDay) break;
+                const dayOfWeek = dayOfWeekFromDateStr(dateStr);
 
-            if (uniqueDays.has(dateStr)) {
-                streak++;
-            } else if (restDaySet.has(dayOfWeek)) {
-                streak++;
-            } else if (i > 0) {
-                break;
+                if (uniqueDays.has(dateStr)) {
+                    streak++;
+                } else if (restDaySet.has(dayOfWeek)) {
+                    streak++;
+                } else if (i > 0) {
+                    break;
+                }
             }
         }
 
@@ -180,7 +194,7 @@ app.get('/api/stats/consistency', authMiddleware, async (req, res) => {
     try {
         const threeSixtyFiveDaysAgo = new Date(mexicoCityDayBounds().start.getTime() - 365 * 24 * 60 * 60 * 1000);
 
-        const [workouts, restLogs] = await Promise.all([
+        const [workouts, restLogs, cardioLogs] = await Promise.all([
             prisma.workoutLog.findMany({
                 where: {
                     date: { gte: threeSixtyFiveDaysAgo },
@@ -194,17 +208,30 @@ app.get('/api/stats/consistency', authMiddleware, async (req, res) => {
                     userId: req.userId
                 },
                 select: { date: true }
-            })
+            }),
+            prisma.cardioSession?.findMany({
+                where: {
+                    date: { gte: threeSixtyFiveDaysAgo },
+                    userId: req.userId,
+                    NOT: { activity: 'strength_burn' }
+                },
+                select: { date: true }
+            }).catch(() => []) ?? []
         ]);
 
         const allEvents = [
             ...workouts.map(w => w.date),
-            ...restLogs.map(r => r.date)
+            ...restLogs.map(r => r.date),
+            ...(cardioLogs || []).map(c => c.date)
         ];
 
         const consistencyCounts = {};
         for (const w of workouts) {
             const key = mexicoCityDateStr(w.date);
+            consistencyCounts[key] = (consistencyCounts[key] || 0) + 1;
+        }
+        for (const c of cardioLogs || []) {
+            const key = mexicoCityDateStr(c.date);
             consistencyCounts[key] = (consistencyCounts[key] || 0) + 1;
         }
         for (const r of restLogs) {
@@ -225,38 +252,65 @@ app.get('/api/stats/progress/:exerciseName', authMiddleware, async (req, res) =>
     try {
         const exerciseName = decodeURIComponent(req.params.exerciseName);
 
-        const logs = await prisma.workoutLog.findMany({
+        let logs = await prisma.workoutLog.findMany({
             where: {
                 exercise: {
-                    name: { contains: exerciseName, mode: 'insensitive' },
+                    name: { equals: exerciseName, mode: 'insensitive' },
                     routineDay: { routine: { userId: req.userId } }
                 }
             },
             include: {
                 sets: { orderBy: { setNumber: 'asc' } }
             },
-            orderBy: { date: 'asc' },
+            orderBy: { date: 'desc' },
             take: 50
         });
 
-        // Calculate max weight and estimated 1RM per session
-        const progressData = logs.map(log => {
-            const maxSet = log.sets.reduce((max, set) => {
-                // Epley formula with safety check
-                let est1RM = set.weight;
-                if (set.reps > 1 && set.reps < 37) {
-                    est1RM = set.weight * (1 + set.reps / 30);
-                }
-                return est1RM > max.est1RM ? { ...set, est1RM } : max;
-            }, { est1RM: 0 });
+        if (logs.length === 0) {
+            const targetKey = canonicalExerciseKey(exerciseName);
+            const fallbackLogs = await prisma.workoutLog.findMany({
+                where: {
+                    exercise: { routineDay: { routine: { userId: req.userId } } }
+                },
+                include: {
+                    exercise: { select: { name: true } },
+                    sets: { orderBy: { setNumber: 'asc' } }
+                },
+                orderBy: { date: 'desc' },
+                take: 250
+            });
+            logs = fallbackLogs
+                .filter(l => canonicalExerciseKey(l.exercise?.name) === targetKey)
+                .slice(0, 50);
+        }
 
-            return {
-                date: log.date,
-                maxWeight: Math.max(...log.sets.map(s => s.weight)),
-                estimated1RM: Math.round(maxSet.est1RM * 10) / 10,
-                totalVolume: log.sets.reduce((sum, s) => sum + (s.weight * s.reps), 0)
-            };
-        });
+        logs = [...logs].reverse();
+
+        // Calculate max weight and estimated 1RM per session (cronológico, más recientes)
+        const progressData = logs
+            .filter(log => Array.isArray(log.sets) && log.sets.length > 0)
+            .map(log => {
+                const validSets = log.sets.filter(s => (s.weight || 0) > 0 && (s.reps || 0) > 0);
+                const maxSet = validSets.reduce((max, set) => {
+                    const effectiveReps = Math.min(set.reps, 12);
+                    const est1RM = set.reps === 1
+                        ? set.weight
+                        : set.weight * (1 + effectiveReps / 30);
+                    return est1RM > max.est1RM ? { ...set, est1RM } : max;
+                }, { est1RM: 0 });
+                const maxWeight = validSets.length
+                    ? Math.max(...validSets.map(s => Math.max(s.weight || 0, s.weightRight || 0)))
+                    : 0;
+
+                return {
+                    date: log.date,
+                    maxWeight,
+                    estimated1RM: Math.round(maxSet.est1RM * 10) / 10,
+                    totalVolume: Math.round(trainingLoadVolume(log.sets, 'recorded-sides')),
+                    totalSets: log.sets.length,
+                    totalReps: log.sets.reduce((sum, s) => sum + (s.reps || 0), 0)
+                };
+            });
 
         res.json(progressData);
     } catch (error) {
@@ -294,7 +348,7 @@ app.get('/api/stats/home', authMiddleware, async (req, res) => {
     try {
         const userId = req.userId;
         const todayBounds = mexicoCityDayBounds();
-        const thirtyDaysAgo = new Date(todayBounds.start.getTime() - 30 * 24 * 60 * 60 * 1000);
+        const thirtyDaysAgo = new Date(todayBounds.start.getTime() - 29 * 24 * 60 * 60 * 1000);
         const yearAgo = new Date(todayBounds.start.getTime() - 365 * 24 * 60 * 60 * 1000);
         const weekAgo = new Date(todayBounds.start.getTime() - 7 * 24 * 60 * 60 * 1000);
         const thirtyDaysAgoStr = mexicoCityDateStr(thirtyDaysAgo);
@@ -308,14 +362,18 @@ app.get('/api/stats/home', authMiddleware, async (req, res) => {
             totalPRs,
             recentWorkouts,
             recentRestLogs,
+            recentCardioLogs,
             weekSets,
             allPRs,
             plateauLogs,
             activeMeta,
-            todayBodyLogs
+            todayBodyLogs,
+            diaryPrefs,
+            diaryDay,
+            todayCardioSessions
         ] = await Promise.all([
             prisma.workoutLog.count({ where: exerciseScope }),
-            prisma.routine.count({ where: { userId } }),
+            prisma.routine.count({ where: { userId, name: { not: 'ARCHIVED_HISTORY_DO_NOT_DELETE' } } }),
             prisma.personalRecord.count({ where: { userId } }),
             prisma.workoutLog.findMany({
                 where: { date: { gte: yearAgo }, ...exerciseScope },
@@ -325,6 +383,10 @@ app.get('/api/stats/home', authMiddleware, async (req, res) => {
                 where: { date: { gte: yearAgo }, userId },
                 select: { date: true }
             }),
+            prisma.cardioSession?.findMany({
+                where: { date: { gte: yearAgo }, userId, NOT: { activity: 'strength_burn' } },
+                select: { date: true }
+            }).catch(() => []) ?? [],
             prisma.setLog.findMany({
                 where: {
                     workoutLog: { date: { gte: weekAgo }, ...exerciseScope }
@@ -364,7 +426,16 @@ app.get('/api/stats/home', authMiddleware, async (req, res) => {
             prisma.bodyLog.findMany({
                 where: { userId, date: { gte: todayBounds.start, lt: todayBounds.end } },
                 select: { creatineTaken: true, dietCompliant: true, zeroLiquidCalories: true }
-            })
+            }),
+            prisma.diaryPreferences?.findUnique({ where: { userId } }).catch(() => null) ?? null,
+            prisma.diaryDay?.findUnique({
+                where: { userId_date: { userId, date: todayStr } },
+                include: { entries: true }
+            }).catch(() => null) ?? null,
+            prisma.cardioSession?.findMany({
+                where: { userId, date: { gte: todayBounds.start, lt: todayBounds.end } },
+                select: { activity: true, calories: true, note: true }
+            }).catch(() => []) ?? []
         ]);
 
         // PRs best-per-exercise
@@ -450,12 +521,16 @@ app.get('/api/stats/home', authMiddleware, async (req, res) => {
                 };
                 if (full.source === 'ai') {
                     try {
-                        const profile = await prisma.trainingProfile.findUnique({ where: { userId } });
-                        if (profile) {
-                            aiTodayDay = await resolveOrGenerateAiRoutineDay(
-                                { ...full, userId },
-                                profile
-                            );
+                        const existingToday = await prisma.routineDay.findFirst({
+                            where: { routineId: full.id, dayName: todayStr },
+                            include: { exercises: { orderBy: { order: 'asc' } } }
+                        });
+                        if (existingToday) {
+                            aiTodayDay = {
+                                day: existingToday,
+                                isRestDay: existingToday.isRestDay,
+                                splitLabel: existingToday.splitLabel
+                            };
                         }
                     } catch (e) {
                         console.error('home aiToday:', e.message);
@@ -474,6 +549,10 @@ app.get('/api/stats/home', authMiddleware, async (req, res) => {
             const key = mexicoCityDateStr(w.date);
             consistencyCounts[key] = (consistencyCounts[key] || 0) + 1;
         }
+        for (const c of recentCardioLogs || []) {
+            const key = mexicoCityDateStr(c.date);
+            consistencyCounts[key] = (consistencyCounts[key] || 0) + 1;
+        }
         for (const r of recentRestLogs) {
             const key = mexicoCityDateStr(r.date);
             if (!consistencyCounts[key]) consistencyCounts[key] = 1;
@@ -488,13 +567,17 @@ app.get('/api/stats/home', authMiddleware, async (req, res) => {
         }
 
         let streak = 0;
-        for (let i = 0; i < 365; i++) {
-            const checkDate = new Date(todayBounds.start.getTime() - i * 24 * 60 * 60 * 1000);
-            const dateStr = mexicoCityDateStr(checkDate);
-            const dayOfWeek = dayOfWeekFromDateStr(dateStr);
-            if (uniqueDays.has(dateStr)) streak++;
-            else if (restDaySet.has(dayOfWeek)) streak++;
-            else if (i > 0) break;
+        const earliestDay = consistencyDays[0] || null;
+        if (earliestDay) {
+            for (let i = 0; i < 365; i++) {
+                const checkDate = new Date(todayBounds.start.getTime() - i * 24 * 60 * 60 * 1000);
+                const dateStr = mexicoCityDateStr(checkDate);
+                if (dateStr < earliestDay) break;
+                const dayOfWeek = dayOfWeekFromDateStr(dateStr);
+                if (uniqueDays.has(dateStr)) streak++;
+                else if (restDaySet.has(dayOfWeek)) streak++;
+                else if (i > 0) break;
+            }
         }
 
         const weeklyVolume = Math.round(trainingLoadVolume(weekSets, 'recorded-sides'));
@@ -504,6 +587,57 @@ app.get('/api/stats/home', authMiddleware, async (req, res) => {
             dietCompliant: todayBodyLogs.some(b => !!b.dietCompliant),
             zeroLiquidCalories: todayBodyLogs.some(b => !!b.zeroLiquidCalories)
         };
+
+        let diaryToday = null;
+        if (diaryPrefs || diaryDay) {
+            const entries = Array.isArray(diaryDay?.entries) ? diaryDay.entries : [];
+            const kcalConsumed = Math.round(entries.reduce((s, e) => s + (Number(e.kcal) || 0), 0));
+            const proteinG = Math.round(entries.reduce((s, e) => s + (Number(e.protein) || 0), 0));
+            const carbsG = Math.round(entries.reduce((s, e) => s + (Number(e.carbs) || 0), 0));
+            const fatG = Math.round(entries.reduce((s, e) => s + (Number(e.fat) || 0), 0));
+            const activityKcal = Math.round((todayCardioSessions || []).reduce((s, c) => {
+                const kcal = Number(c.calories) || 0;
+                if (kcal <= 0) return s;
+                if (c.activity === 'strength_burn') {
+                    let applied = true;
+                    if (typeof c.note === 'string' && c.note.trim().startsWith('{')) {
+                        try {
+                            const parsed = JSON.parse(c.note);
+                            if (parsed?.appliedToBudget === false) applied = false;
+                        } catch {
+                            applied = true;
+                        }
+                    }
+                    return applied ? s + kcal : s;
+                }
+                return s + kcal;
+            }, 0));
+            let baseTarget = diaryPrefs?.kcal ?? diaryPrefs?.energyProfile?.estimate?.baseTargetKcal ?? null;
+            let proteinGoal = diaryPrefs?.protein ?? diaryPrefs?.energyProfile?.estimate?.proteinG ?? null;
+            const goal = diaryPrefs?.energyProfile?.goal ?? null;
+            if (baseTarget == null && diaryPrefs?.energyProfile?.weightKg) {
+                try {
+                    const est = computeDailyEnergyEstimate({ ...diaryPrefs.energyProfile, includeActivityInTarget: false });
+                    baseTarget = est?.baseTargetKcal ?? est?.targetKcal ?? null;
+                    proteinGoal = proteinGoal ?? est?.proteinG ?? null;
+                } catch {
+                    // ignore invalid profile snapshot
+                }
+            }
+            const includeActivity = diaryPrefs?.energyProfile?.includeActivityInTarget === true;
+            const kcalTarget = baseTarget != null ? Math.round(baseTarget + (includeActivity ? activityKcal : 0)) : null;
+            diaryToday = {
+                date: todayStr,
+                kcalConsumed,
+                kcalTarget,
+                proteinG,
+                proteinGoal: proteinGoal != null ? Math.round(proteinGoal) : null,
+                carbsG,
+                fatG,
+                mealCount: entries.length,
+                goal
+            };
+        }
 
         setPrivateCache(res, 20);
         res.json({
@@ -524,7 +658,8 @@ app.get('/api/stats/home', authMiddleware, async (req, res) => {
             aiTodayDay,
             todayStr,
             todayLogged: uniqueDays.has(todayStr),
-            todayCheckin
+            todayCheckin,
+            diaryToday
         });
     } catch (error) {
         console.error('Error fetching home stats:', error);
@@ -597,7 +732,7 @@ app.get('/api/stats/progress-page', authMiddleware, async (req, res) => {
     try {
         const userId = req.userId;
         const todayBounds = mexicoCityDayBounds();
-        const thirtyDaysAgo = new Date(todayBounds.start.getTime() - 30 * 24 * 60 * 60 * 1000);
+        const thirtyDaysAgo = new Date(todayBounds.start.getTime() - 29 * 24 * 60 * 60 * 1000);
         const yearAgo = new Date(todayBounds.start.getTime() - 365 * 24 * 60 * 60 * 1000);
         const weekAgo = new Date(todayBounds.start.getTime() - 7 * 24 * 60 * 60 * 1000);
         const thirtyDaysAgoStr = mexicoCityDateStr(thirtyDaysAgo);
@@ -609,6 +744,7 @@ app.get('/api/stats/progress-page', authMiddleware, async (req, res) => {
             totalPRs,
             recentWorkouts,
             recentRestLogs,
+            recentCardioLogs,
             weekSets,
             allPRs,
             plateauLogs,
@@ -628,6 +764,10 @@ app.get('/api/stats/progress-page', authMiddleware, async (req, res) => {
                 where: { date: { gte: yearAgo }, userId },
                 select: { date: true }
             }),
+            prisma.cardioSession?.findMany({
+                where: { date: { gte: yearAgo }, userId, NOT: { activity: 'strength_burn' } },
+                select: { date: true }
+            }).catch(() => []) ?? [],
             prisma.setLog.findMany({
                 where: {
                     workoutLog: { date: { gte: weekAgo }, ...exerciseScope }
@@ -711,6 +851,10 @@ app.get('/api/stats/progress-page', authMiddleware, async (req, res) => {
             const key = mexicoCityDateStr(w.date);
             consistencyCounts[key] = (consistencyCounts[key] || 0) + 1;
         }
+        for (const c of recentCardioLogs || []) {
+            const key = mexicoCityDateStr(c.date);
+            consistencyCounts[key] = (consistencyCounts[key] || 0) + 1;
+        }
         for (const r of recentRestLogs) {
             const key = mexicoCityDateStr(r.date);
             if (!consistencyCounts[key]) consistencyCounts[key] = 1;
@@ -725,13 +869,17 @@ app.get('/api/stats/progress-page', authMiddleware, async (req, res) => {
         const restDaySet = scheduledRestWeekdays(activeRoutine?.days);
 
         let streak = 0;
-        for (let i = 0; i < 365; i++) {
-            const checkDate = new Date(todayBounds.start.getTime() - i * 24 * 60 * 60 * 1000);
-            const dateStr = mexicoCityDateStr(checkDate);
-            const dayOfWeek = dayOfWeekFromDateStr(dateStr);
-            if (uniqueDays.has(dateStr)) streak++;
-            else if (restDaySet.has(dayOfWeek)) streak++;
-            else if (i > 0) break;
+        const earliestDay = uniqueDays.size > 0 ? [...uniqueDays].sort()[0] : null;
+        if (earliestDay) {
+            for (let i = 0; i < 365; i++) {
+                const checkDate = new Date(todayBounds.start.getTime() - i * 24 * 60 * 60 * 1000);
+                const dateStr = mexicoCityDateStr(checkDate);
+                if (dateStr < earliestDay) break;
+                const dayOfWeek = dayOfWeekFromDateStr(dateStr);
+                if (uniqueDays.has(dateStr)) streak++;
+                else if (restDaySet.has(dayOfWeek)) streak++;
+                else if (i > 0) break;
+            }
         }
 
         const weeklyVolume = Math.round(
@@ -775,7 +923,8 @@ app.get('/api/stats/progress-page', authMiddleware, async (req, res) => {
             prs,
             plateaued,
             plateauCount: plateaued.length,
-            exercises
+            exercises,
+            coachEnabled: Boolean(config?.coachEnabled)
         });
     } catch (error) {
         console.error('Error fetching progress bundle:', error);

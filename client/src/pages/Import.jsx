@@ -349,7 +349,7 @@ export default function CreateRoutine() {
             <button
               onClick={handleSelectTemplate}
               disabled={!selectedTemplate || saving}
-              className="fixed bottom-6 left-4 right-4 z-40 py-4 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl shadow-xl disabled:opacity-50 disabled:translate-y-20 transition-all flex items-center justify-center gap-2 active:scale-95"
+              className="fixed bottom-[calc(var(--nav-clearance)+10px)] lg:bottom-6 left-4 right-4 lg:left-[248px] z-[46] py-4 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl shadow-xl disabled:opacity-50 disabled:translate-y-20 transition-all flex items-center justify-center gap-2 active:scale-95"
             >
               {saving ? 'Procesando...' : 'Usar Plantilla Seleccionada'}
             </button>
@@ -500,7 +500,7 @@ export default function CreateRoutine() {
             <button
               onClick={handleSaveManual}
               disabled={saving}
-              className="fixed bottom-6 left-4 right-4 z-40 py-4 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl shadow-xl shadow-[var(--primary)]/20 disabled:opacity-50 active:scale-95 transition-transform flex items-center justify-center gap-2"
+              className="fixed bottom-[calc(var(--nav-clearance)+10px)] lg:bottom-6 left-4 right-4 lg:left-[248px] z-[46] py-4 bg-[var(--primary)] text-[var(--on-primary)] font-bold rounded-xl shadow-xl shadow-[var(--primary)]/20 disabled:opacity-50 active:scale-95 transition-transform flex items-center justify-center gap-2"
             >
               {saving ? 'Guardando...' : <><Save size={20} /> Guardar Rutina</>}
             </button>

@@ -5,7 +5,7 @@ export interface WorkoutFormSet { weight: string | number; reps: string | number
 export interface SetSuggestion { weight: number; reps: number; rationale?: string }
 interface SetCardProps {
  set: WorkoutFormSet; index: number; isLocked: boolean; isUnilateral: boolean;
- previousBestScore: number | null; lastSet?: { weight: number; reps: number } | null;
+ previousBestScore: number | null; lastSet?: { weight: number; reps: number; weightRight?: number | null; repsRight?: number | null; rpe?: number | null } | null;
  setSuggestion?: SetSuggestion | null;
  onUpdate: (index: number, field: 'weight' | 'reps' | 'weightR' | 'repsR', value: string) => void;
  onToggle: (index: number) => void; onSetRIR: (index: number, rir: number) => void;
@@ -56,11 +56,20 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
 
     // Delta solo DESPUÉS de tener peso/reps (o completada) — no confundir con sugerencia
     const vsLast = useMemo(
-        () => setDeltaLabel(
-            { weight: set.weight, reps: set.reps },
-            lastSet ? { weight: lastSet.weight, reps: lastSet.reps } : null
-        ),
-        [set.weight, set.reps, lastSet]
+        () => {
+            if (!lastSet) return null;
+            const hasRightLast = isUnilateral && (lastSet.weightRight != null || lastSet.repsRight != null);
+            const cw = isUnilateral && set.weightR !== '' && set.weight !== ''
+                ? Math.min(Number(set.weight), Number(set.weightR))
+                : Number(set.weight);
+            const cr = isUnilateral && set.repsR !== '' && set.reps !== ''
+                ? Math.min(Number(set.reps), Number(set.repsR))
+                : Number(set.reps);
+            const lw = hasRightLast ? Math.min(Number(lastSet.weight), Number(lastSet.weightRight ?? lastSet.weight)) : lastSet.weight;
+            const lr = hasRightLast ? Math.min(Number(lastSet.reps), Number(lastSet.repsRight ?? lastSet.reps)) : lastSet.reps;
+            return setDeltaLabel({ weight: cw, reps: cr }, { weight: lw, reps: lr });
+        },
+        [set.weight, set.reps, set.weightR, set.repsR, isUnilateral, lastSet]
     );
 
     const showSuggestion = !isLocked && !set.completed && !!setSuggestion;
@@ -200,22 +209,25 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
                     }`}>
                         <span className="text-[10px] text-[var(--text-secondary)] w-8 text-center font-bold shrink-0">RIR</span>
                         <div className="flex flex-1 justify-end gap-1 h-full min-h-[44px]">
-                            {RIR_QUESTIONS.map(({ value: rir, label }) => (
-                                <button
-                                    key={rir}
-                                    type="button"
-                                    onClick={() => onSetRIR(index, rir)}
-                                    disabled={isLocked}
-                                    aria-label={`RIR ${rir}`}
-                                    aria-pressed={set.rir === rir}
-                                    className={`flex-1 min-h-[40px] min-w-[44px] rounded-lg flex items-center justify-center text-xs font-bold transition-all ${set.rir === rir
-                                        ? 'workout-rir-btn--active'
-                                        : 'text-[var(--text-secondary)] hover:bg-white/6'
-                                        }`}
-                                >
-                                    {label}
-                                </button>
-                            ))}
+                            {RIR_QUESTIONS.map(({ value: rir, label }) => {
+                                const isActive = rir === 3 ? (set.rir != null && set.rir >= 3) : set.rir === rir;
+                                return (
+                                    <button
+                                        key={rir}
+                                        type="button"
+                                        onClick={() => onSetRIR(index, rir)}
+                                        disabled={isLocked}
+                                        aria-label={`RIR ${rir}`}
+                                        aria-pressed={isActive}
+                                        className={`flex-1 min-h-[40px] min-w-[44px] rounded-lg flex items-center justify-center text-xs font-bold transition-all ${isActive
+                                            ? 'workout-rir-btn--active'
+                                            : 'text-[var(--text-secondary)] hover:bg-white/6'
+                                            }`}
+                                    >
+                                        {label}
+                                    </button>
+                                );
+                            })}
                         </div>
                     </div>
                 </div>
@@ -244,7 +256,9 @@ const SetCard = memo(({ set, index, onUpdate, onToggle, onSetRIR, isLocked, prev
                         <span className="text-[var(--text-secondary)] tabular-nums">
                             Última:{' '}
                             <span className="font-semibold text-[var(--text-primary)]/80">
-                                {lastSet.weight} kg × {lastSet.reps}
+                                {isUnilateral && (lastSet.weightRight != null || lastSet.repsRight != null)
+                                    ? `I ${lastSet.weight}×${lastSet.reps} · D ${lastSet.weightRight ?? lastSet.weight}×${lastSet.repsRight ?? lastSet.reps}`
+                                    : `${lastSet.weight} kg × ${lastSet.reps}`}
                             </span>
                         </span>
                     ) : <span />}

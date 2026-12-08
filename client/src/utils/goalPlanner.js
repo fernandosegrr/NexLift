@@ -14,13 +14,13 @@ import { bestOneRepMaxForTarget, best1RMRecent } from './exerciseName';
 export function generatePeriodizedPlan(current1RM, target1RM, weeklyIncrease, targetReps, _frequency = 2) {
     const sessions = [];
 
-    // Incrementos de peso en pasos de 5kg (equipamiento del gym)
-    const WEIGHT_INCREMENT = 5;
-
     // Forzamos conversión a número para evitar errores y NaN
     const start = Number(current1RM);
     const target = Number(target1RM);
     let increase = Number(weeklyIncrease);
+
+    // Incrementos de peso ajustados según fuerza base (2.5 kg <60 kg, 5 kg >=60 kg)
+    const WEIGHT_INCREMENT = start < 60 ? 2.5 : 5;
 
     const gap = target - start;
 

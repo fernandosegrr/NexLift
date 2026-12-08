@@ -17,6 +17,7 @@ import { mexicoCityDateStr } from '../utils/dates';
 import { clearHomeCache } from '../utils/homeCache';
 import { SECURITY_QUESTIONS } from '../utils/securityQuestions';
 import { opaqueSurfacesEnabled, saveOpaqueSurfaces } from '../utils/appearance';
+import { conflictResolutionEnabled } from '../storage/runtime';
 
 // Valores canónicos en español (+ Otros para residuales)
 const MUSCLE_OPTIONS = [
@@ -31,7 +32,7 @@ function formatHistoryDateLabel(dateStr) {
     const [year, month, day] = dayKey.split('-').map(Number);
     const date = new Date(year, month - 1, day, 12, 0, 0);
     return date.toLocaleDateString('es-MX', {
-        weekday: 'long', day: 'numeric', month: 'short'
+        weekday: 'long', day: 'numeric', month: 'short', year: 'numeric'
     });
 }
 
@@ -142,6 +143,11 @@ export default function Settings() {
     const [creatineTime, setCreatineTime] = useState('16:00');
     const [creatineSaving, setCreatineSaving] = useState(false);
     const [creatineTesting, setCreatineTesting] = useState(false);
+    const creatineDebounceRef = useRef(null);
+
+    useEffect(() => () => {
+        if (creatineDebounceRef.current) clearTimeout(creatineDebounceRef.current);
+    }, []);
 
     useEffect(() => {
         if (!isPushSupported()) return;
@@ -477,6 +483,7 @@ export default function Settings() {
             const result = await api.importBackup(backupPreview.data, { allowIncomplete: backupPreview.analysis.complete === false, restoreProfile: backupPreview.restoreProfile });
             clearHomeCache();
             fetchData();
+            if (backupPreview.restoreProfile) await refreshProfile();
             setBackupPreview(null);
             if (result.complete) toast.success(`Backup restaurado: ${result.plannedCreates} registros nuevos.`);
             else toast.info(`Restauración legacy parcial: ${result.plannedCreates} registros nuevos. Las omisiones se mostraron en el análisis.`);
@@ -815,7 +822,10 @@ export default function Settings() {
                                         const nextVal = e.target.value || '16:00';
                                         setCreatineTime(nextVal);
                                         if (creatineEnabled) {
-                                            handleUpdateCreatineSettings(true, nextVal);
+                                            if (creatineDebounceRef.current) clearTimeout(creatineDebounceRef.current);
+                                            creatineDebounceRef.current = setTimeout(() => {
+                                                handleUpdateCreatineSettings(true, nextVal);
+                                            }, 500);
                                         }
                                     }}
                                     disabled={creatineSaving}
@@ -1353,4 +1363,3 @@ export default function Settings() {
         </div>
     );
 }
-import { conflictResolutionEnabled } from '../storage/runtime';

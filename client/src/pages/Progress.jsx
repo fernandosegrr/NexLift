@@ -26,11 +26,11 @@ const NutritionTrends = lazy(() => import('../features/diary/NutritionTrends'));
 // ==========================================
 
 const MUSCLE_KEYWORDS = {
-    'Pecho': ['press', 'aperturas', 'fondos', 'peck', 'crossover', 'contractor'],
-    'Espalda': ['dominadas', 'remo', 'jalon', 'jalón', 'pullover', 'face pull', 't-bar'],
     'Hombros': ['press militar', 'elevaciones', 'laterales', 'frontales', 'pajaros', 'pájaros', 'arnold', 'cruces'],
+    'Tríceps': ['press francés', 'press frances', 'extensión', 'extension', 'francés', 'frances', 'fondos', 'patada', 'rompecráneos', 'rompecraneos'],
+    'Pecho': ['press', 'aperturas', 'peck', 'crossover', 'contractor'],
+    'Espalda': ['dominadas', 'remo', 'jalon', 'jalón', 'pullover', 'face pull', 't-bar'],
     'Bíceps': ['curl', 'martillo', 'predicador', 'bayesian', 'copa'],
-    'Tríceps': ['extensión', 'extension', 'francés', 'frances', 'fondos', 'patada'],
     'Piernas': ['sentadilla', 'prensa', 'hack', 'extensiones', 'femoral', 'zancadas', 'hip thrust', 'aductores', 'gemelo', 'cuádriceps', 'cuadriceps', 'peso muerto'],
     'Core': ['plancha', 'crunch', 'abdominales', 'rueda', 'hanging']
 };
@@ -87,6 +87,7 @@ function useProgressData() {
 
 
         return { stats: bundle.stats || null, consistency: consistencyMap, prs: Array.isArray(bundle.prs) ? bundle.prs : [], exercises,
+            coachEnabled: Boolean(bundle.coachEnabled),
             plateauedNames: new Set((bundle.plateaued || []).map(n => String(n).toLowerCase())),
             loading: remote.isPending, loadError: remote.isError };
     }, [remote.data, remote.isPending, remote.isError]);
@@ -372,10 +373,10 @@ function ExerciseSelector({ exercises, selected, onSelect, loading }) {
     );
 }
 
-function PRCard({ pr, rank, isPlateaued }) {
+function PRCard({ pr, rank, isPlateaued, dbMuscle = null }) {
     const medals = { 1: '🥇', 2: '🥈', 3: '🥉' };
     const isTop3 = rank <= 3;
-    const muscle = getMuscleGroup(pr.exerciseName, null);
+    const muscle = getMuscleGroup(pr.exerciseName, dbMuscle);
 
     // Mostrar 1RM estimado si existe
     const estimated1RM = pr.estimated1RM ? Math.round(pr.estimated1RM) : null;
@@ -465,7 +466,14 @@ export default function Progress() {
     const toast = useToast();
     const location = useLocation();
     const { user } = useAuth();
-    const { stats, consistency, prs, exercises, plateauedNames, loading, loadError } = useProgressData();
+    const { stats, consistency, prs, exercises, coachEnabled, plateauedNames, loading, loadError } = useProgressData();
+    const exerciseMuscleMap = useMemo(() => {
+        const m = new Map();
+        for (const ex of exercises) {
+            if (ex.name && ex.muscleGroup) m.set(ex.name.toLowerCase(), ex.muscleGroup);
+        }
+        return m;
+    }, [exercises]);
 
     const [uiState, setUIState] = useState({
         // Permite aterrizar en Objetivos desde /goals/new (navigate state.tab)
@@ -481,13 +489,14 @@ export default function Progress() {
     });
 
     // Día para PDF de TODO el día (no una sesión de un solo ejercicio)
-    const [dayPdfDate, setDayPdfDate] = useState(() => mexicoCityDateStr());
+    const [dayPdfDate, setDayPdfDate] = useState('');
     const [dayPdfLoading, setDayPdfLoading] = useState(false);
 
     const { progress: exerciseProgress, loading: loadingProgress } = useExerciseProgress(filtersState.selectedExercise);
 
-    // Bodyweight for strength-level classification
+    // Bodyweight + sexo para clasificación de estándares de fuerza
     const [bodyWeight, setBodyWeight] = useState(null);
+    const [strengthSex, setStrengthSex] = useState('male');
 
     // 1RM calculator local state
     const [calc, setCalc] = useState({ weight: '', reps: '' });
@@ -506,16 +515,16 @@ export default function Progress() {
         return prs
             .map(pr => {
                 const oneRM = pr.estimated1RM || epley1RM(pr.weight, pr.reps);
-                const info = classifyLift(pr.exerciseName, oneRM, bodyWeight);
+                const info = classifyLift(pr.exerciseName, oneRM, bodyWeight, strengthSex);
                 return info ? { ...info, oneRM } : null;
             })
             .filter(Boolean);
-    }, [prs, bodyWeight]);
+    }, [prs, bodyWeight, strengthSex]);
 
     // Auto-select first exercise if none saved
     useEffect(() => {
         if (exercises.length > 0 && !filtersState.selectedExercise) {
-            const saved = localStorage.getItem('nexlift_lastExercise');
+            const saved = readSelectedExercise(user?.id);
             const validExercise = saved && exercises.find(e => e.name === saved);
             setFiltersState(prev => ({
                 ...prev,
@@ -546,12 +555,7 @@ export default function Progress() {
         return Object.keys(consistency || {}).sort((a, b) => b.localeCompare(a));
     }, [consistency]);
 
-    useEffect(() => {
-        if (trainingDayKeys.length === 0) return;
-        if (!trainingDayKeys.includes(dayPdfDate)) {
-            setDayPdfDate(trainingDayKeys[0]);
-        }
-    }, [trainingDayKeys, dayPdfDate]);
+    const effectiveDayPdfDate = dayPdfDate || trainingDayKeys[0] || mexicoCityDateStr();
 
     async function handleDayPdf() {
         if (dayPdfLoading) return;
@@ -559,15 +563,15 @@ export default function Progress() {
         try {
             // On-demand: solo el día pedido (no history 120 al abrir Progreso)
             const sessions = await api.getWorkoutHistory(80, {
-                dateFrom: dayPdfDate,
-                dateTo: dayPdfDate
+                dateFrom: effectiveDayPdfDate,
+                dateTo: effectiveDayPdfDate
             });
             if (!sessions?.length) {
                 toast.error('No hay entrenos ese día');
                 return;
             }
             await downloadDayPdf(sessions, {
-                dayKey: dayPdfDate,
+                dayKey: effectiveDayPdfDate,
                 userName: user?.firstName
                     ? `${user.firstName}${user.lastName ? ' ' + user.lastName : ''}`
                     : user?.username
@@ -649,12 +653,13 @@ export default function Progress() {
     // PRs by muscle (memoized)
     const prsByMuscle = useMemo(() => {
         return prs.reduce((acc, pr) => {
-            const muscle = getMuscleGroup(pr.exerciseName, null);
+            const dbMuscle = exerciseMuscleMap.get(String(pr.exerciseName || '').toLowerCase()) || null;
+            const muscle = getMuscleGroup(pr.exerciseName, dbMuscle);
             if (!acc[muscle]) acc[muscle] = [];
             acc[muscle].push(pr);
             return acc;
         }, {});
-    }, [prs]);
+    }, [prs, exerciseMuscleMap]);
 
     // PRs filtrados y ordenados por 1RM (el rank 🥇 no era por fuerza antes)
     const displayedPRs = useMemo(() => {
@@ -710,7 +715,7 @@ export default function Progress() {
             <div className="screen-heading">
                 <div>
                     <h1 className="screen-title">Progreso</h1>
-                    {<Link to="/coach" className="inline-flex items-center min-h-[44px] text-[var(--primary)] font-semibold">NexLift Coach →</Link>}
+                    {coachEnabled && <Link to="/coach" className="inline-flex items-center min-h-[44px] text-[var(--primary)] font-semibold">NexLift Coach →</Link>}
                 </div>
                 <div className="progress-links">
                     <Link to="/body" className="liquid-surface" data-liquid-lens="pill" aria-label="Seguimiento corporal"><Scale size={17} aria-hidden /> <span>Cuerpo</span></Link>
@@ -877,7 +882,7 @@ export default function Progress() {
                                 <div className="flex-1 min-w-0 overflow-hidden rounded-xl">
                                     <input
                                         type="date"
-                                        value={dayPdfDate}
+                                        value={effectiveDayPdfDate}
                                         max={mexicoCityDateStr()}
                                         onChange={(e) => setDayPdfDate(e.target.value)}
                                         className="block w-full min-w-0 max-w-full bg-[var(--bg-dark)] border border-[var(--border)] rounded-xl px-3 py-2.5 text-sm text-white focus:border-[var(--primary)] outline-none"
@@ -923,6 +928,7 @@ export default function Progress() {
                                     key={`${pr.exerciseName}-${i}`}
                                     pr={pr}
                                     rank={i + 1}
+                                    dbMuscle={exerciseMuscleMap.get(String(pr.exerciseName || '').toLowerCase()) || null}
                                     isPlateaued={plateauedNames?.has(String(pr.exerciseName || '').toLowerCase())}
                                 />
                             ))}
@@ -1036,13 +1042,33 @@ export default function Progress() {
                     {/* Strength Levels */}
                     {bodyWeight && (
                         <div className="bg-[var(--bg-card)] rounded-2xl p-5 border border-[var(--border)]">
-                            <h3 className="font-bold mb-1 flex items-center gap-2">
-                                <Trophy size={18} className="text-yellow-500" />
-                                Niveles de Fuerza
-                            </h3>
-                            <p className="text-xs text-[var(--text-secondary)] mb-4">
-                                Según tu peso corporal ({formatKg(bodyWeight)})
-                            </p>
+                            <div className="flex items-start justify-between gap-3 mb-3">
+                                <div>
+                                    <h3 className="font-bold mb-1 flex items-center gap-2">
+                                        <Trophy size={18} className="text-yellow-500" />
+                                        Niveles de Fuerza
+                                    </h3>
+                                    <p className="text-xs text-[var(--text-secondary)]">
+                                        Según tu peso corporal ({formatKg(bodyWeight)})
+                                    </p>
+                                </div>
+                                <div className="inline-flex rounded-xl bg-[var(--bg-dark)] border border-[var(--border)] p-0.5 text-[11px] shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => setStrengthSex('male')}
+                                        className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${strengthSex === 'male' ? 'bg-[var(--primary)] text-[var(--on-primary)]' : 'text-[var(--text-secondary)]'}`}
+                                    >
+                                        Hombre
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setStrengthSex('female')}
+                                        className={`px-2.5 py-1 rounded-lg font-medium transition-colors ${strengthSex === 'female' ? 'bg-[var(--primary)] text-[var(--on-primary)]' : 'text-[var(--text-secondary)]'}`}
+                                    >
+                                        Mujer
+                                    </button>
+                                </div>
+                            </div>
 
                             <div className="space-y-3">
                                 {strengthLifts.map((lift) => (

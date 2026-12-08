@@ -2,7 +2,7 @@ import { useRemoteRead } from '../app/useRemoteRead';
 import { readHome } from '../features/remoteViews';
 import RemoteStatus from '../components/ui/RemoteStatus';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
     Flame, Target, Trophy, Calendar, Play, BookOpen, ArrowUpRight,
     ChevronRight, Dumbbell, TrendingUp, Coffee, CheckCircle2, Loader2, ArrowRight, AlertTriangle
@@ -56,6 +56,25 @@ export default function Dashboard() {
     const payload = remote.data;
     const stats = payload?.stats || null;
     const activeRoutine = payload?.activeRoutine || null;
+    const diaryToday = payload?.diaryToday || null;
+    const [searchParams, setSearchParams] = useSearchParams();
+    const checkinRef = useRef(null);
+    const [highlightCheckin, setHighlightCheckin] = useState(false);
+
+    useEffect(() => {
+        if (searchParams.get('checkin') !== 'creatine') return;
+        const t1 = setTimeout(() => {
+            checkinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setHighlightCheckin(true);
+        }, 120);
+        const t2 = setTimeout(() => setHighlightCheckin(false), 2600);
+        setSearchParams(prev => {
+            const next = new URLSearchParams(prev);
+            next.delete('checkin');
+            return next;
+        }, { replace: true });
+        return () => { clearTimeout(t1); clearTimeout(t2); };
+    }, [searchParams, setSearchParams]);
     const consistency = useMemo(() => buildConsistencyMap(payload), [payload]);
     const plateauCount = payload?.plateauCount || 0;
     const aiTodayDay = payload?.aiTodayDay || null;
@@ -66,6 +85,7 @@ export default function Dashboard() {
     const [savingHabit, setSavingHabit] = useState(false);
     useEffect(() => { if (payload?.todayCheckin) setTodayCheckin(payload.todayCheckin); }, [payload]);
     const [showHeatmap, setShowHeatmap] = useState(false);
+    const [selectedHeatmapDate, setSelectedHeatmapDate] = useState(null);
     const [loggingRest, setLoggingRest] = useState(false);
     const heatmapRef = useRef(null);
 
@@ -140,11 +160,15 @@ export default function Dashboard() {
         const firstMonday = new Date(startOfYear);
         firstMonday.setUTCDate(firstMonday.getUTCDate() + mondayOffset);
 
+        const MONTH_LABELS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
         const weeks = [];
+        const monthLabels = [];
+        let lastLabelIdx = -4;
         let currentDate = new Date(firstMonday);
 
         while (currentDate <= endOfYear || weeks.length < 53) {
             const week = [];
+            let firstOfMonth = null;
             for (let d = 0; d < 7; d++) {
                 const dateStr = currentDate.toISOString().slice(0, 10);
                 // dateStr de un Date anclado a T12:00Z es el YYYY-MM-DD UTC = día
@@ -152,14 +176,26 @@ export default function Dashboard() {
                 // con el día calendario CDMX del año civil.
                 const inYear = dateStr.startsWith(String(year));
                 const isFuture = currentDate > today;
+                if (inYear && dateStr.slice(8, 10) === '01') {
+                    firstOfMonth = MONTH_LABELS[parseInt(dateStr.slice(5, 7), 10) - 1] || null;
+                }
                 week.push(inYear ? { date: dateStr, isFuture } : null);
                 currentDate.setUTCDate(currentDate.getUTCDate() + 1);
             }
-            if (week.some(d => d !== null)) weeks.push(week);
+            if (week.some(d => d !== null)) {
+                const wi = weeks.length;
+                if (firstOfMonth && wi - lastLabelIdx >= 3) {
+                    monthLabels.push(firstOfMonth);
+                    lastLabelIdx = wi;
+                } else {
+                    monthLabels.push('');
+                }
+                weeks.push(week);
+            }
             if (currentDate > endOfYear && currentDate.getUTCDay() === 1) break;
         }
 
-        return weeks;
+        return { weeks, monthLabels };
     }, [showHeatmap, todayStr]);
 
     // Al abrir el heatmap de 365d, scrollear al final (hoy) — si no, se queda
@@ -167,10 +203,16 @@ export default function Dashboard() {
     useEffect(() => {
         if (!showHeatmap || !heatmapRef.current) return;
         const el = heatmapRef.current;
-        // rAF: el DOM del heatmap acaba de montarse
+        let cancelled = false;
+        // Doble rAF: asegura que el layout recién expandido ya midió scrollWidth real
         requestAnimationFrame(() => {
-            el.scrollLeft = el.scrollWidth;
+            requestAnimationFrame(() => {
+                if (!cancelled && el) {
+                    el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+                }
+            });
         });
+        return () => { cancelled = true; };
     }, [showHeatmap, yearHeatmap]);
 
     const handleLogRest = async () => {
@@ -227,7 +269,7 @@ export default function Dashboard() {
                 <p className="text-sm text-[var(--text-secondary)]">Revisa tu conexión e intenta de nuevo</p>
                 <button
                     type="button"
-                    onClick={() => window.location.reload()}
+                    onClick={() => { void remote.refetch(); }}
                     className="mt-2 px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] font-semibold text-sm active:scale-95"
                 >
                     Reintentar
@@ -299,7 +341,11 @@ export default function Dashboard() {
                 <section className="home-workout">
                     <div className="home-workout-meta"><span><Dumbbell size={16} aria-hidden /> Entrenamiento</span></div>
                     <h2>Sin rutina activa</h2>
-                    <div className="home-workout-footer"><Link to="/routines">Explorar rutinas <ArrowRight size={16} aria-hidden /></Link></div>
+                    <div className="home-workout-footer">
+                        <Link to="/routines" className="liquid-surface liquid-cta-primary" data-liquid-lens="pill">
+                            <span>Explorar rutinas</span> <ArrowRight size={16} aria-hidden />
+                        </Link>
+                    </div>
                 </section>
             )}
 
@@ -315,15 +361,29 @@ export default function Dashboard() {
 
             <Link to="/diary" className="home-diary">
                 <span className="home-diary-icon"><BookOpen size={18} aria-hidden /></span>
-                <span>
+                <span className="min-w-0 flex-1">
                     <strong>Diario</strong>
-                    <small>Comidas, macros y actividad</small>
+                    {diaryToday ? (
+                        <small className="tabular-nums block truncate">
+                            {diaryToday.kcalTarget != null
+                                ? `${diaryToday.kcalConsumed} / ${diaryToday.kcalTarget} kcal`
+                                : `${diaryToday.kcalConsumed} kcal`}
+                            {diaryToday.proteinGoal != null
+                                ? ` · Prot ${diaryToday.proteinG}/${diaryToday.proteinGoal}g`
+                                : diaryToday.proteinG > 0
+                                    ? ` · Prot ${diaryToday.proteinG}g`
+                                    : ''}
+                            {diaryToday.mealCount > 0 ? ` · ${diaryToday.mealCount} reg.` : ''}
+                        </small>
+                    ) : (
+                        <small>Comidas, macros y actividad</small>
+                    )}
                 </span>
                 <ArrowUpRight size={17} aria-hidden />
             </Link>
 
             {/* Daily Check-in — Hábitos rápidos (1 toque) */}
-            <div className="bg-[var(--bg-card)] border border-[var(--border)] rounded-[20px] p-3.5 space-y-2.5">
+            <div ref={checkinRef} className={`bg-[var(--bg-card)] border rounded-[20px] p-3.5 space-y-2.5 transition-colors ${highlightCheckin ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/30' : 'border-[var(--border)]'}`}>
                 <div className="flex items-center justify-between">
                     <p className="text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
                         Check-in de hoy
@@ -335,7 +395,7 @@ export default function Dashboard() {
                 <div className="grid grid-cols-3 divide-x divide-[var(--border)]">
                     {[
                         { key: 'creatineTaken', label: 'Creatina 5g', shortDesc: 'Suplemento' },
-                        { key: 'dietCompliant', label: 'Plato 50% Prot.', shortDesc: 'Máx 2 tortillas' },
+                        { key: 'dietCompliant', label: 'Plato 50% Prot.', shortDesc: 'Meta del día' },
                         { key: 'zeroLiquidCalories', label: '0 Cal. Líquidas', shortDesc: 'Sin azúcar' }
                     ].map(({ key, label, shortDesc }) => {
                         const active = !!todayCheckin[key];
@@ -398,7 +458,7 @@ export default function Dashboard() {
             )}
 
             {/* Consistency Calendar */}
-            <div className="bg-[var(--bg-card)] rounded-xl p-4 border border-[var(--border)]">
+            <div className="bg-[var(--bg-card)] rounded-[20px] p-4 border border-[var(--border)] min-w-0 overflow-hidden">
                 <button
                     type="button"
                     onClick={() => setShowHeatmap(!showHeatmap)}
@@ -427,12 +487,15 @@ export default function Dashboard() {
                         const count = consistency[date] || 0;
                         const intensity = getHeatmapIntensity(count);
                         const isToday = date === todayStr;
+                        const isSelected = selectedHeatmapDate === date;
                         return (
-                            <div
+                            <button
                                 key={date}
+                                type="button"
                                 role="gridcell"
+                                onClick={() => setSelectedHeatmapDate(prev => (prev === date ? null : date))}
                                 aria-label={`${date}: ${count ? count + ' sesiones' : 'Sin actividad'}`}
-                                className={`aspect-square rounded-sm ${intensityColors[intensity]} ${isToday ? 'ring-2 ring-[var(--primary)]' : ''} transition-all`}
+                                className={`aspect-square rounded-sm ${intensityColors[intensity]} ${isToday ? 'ring-2 ring-[var(--primary)]' : ''} ${isSelected ? 'ring-2 ring-white' : ''} transition-all`}
                                 title={`${date}: ${count ? count + ' sesiones' : 'Sin actividad'}`}
                             />
                         );
@@ -440,44 +503,57 @@ export default function Dashboard() {
                 </div>
                 <div className="flex items-center justify-between mt-2 text-[10px] text-[var(--text-secondary)]">
                     <span>Hace 30 días</span>
-                    <span>Hoy</span>
+                    {selectedHeatmapDate ? (
+                        <span className="text-[var(--text-primary)] font-medium tabular-nums">
+                            {selectedHeatmapDate} · {(consistency[selectedHeatmapDate] || 0)
+                                ? `${consistency[selectedHeatmapDate]} ${consistency[selectedHeatmapDate] === 1 ? 'actividad' : 'actividades'}`
+                                : 'Sin actividad'}
+                        </span>
+                    ) : (
+                        <span>Hoy</span>
+                    )}
                 </div>
 
                 {/* 365-day heatmap */}
                 {showHeatmap && yearHeatmap && (
-                    <div className="animate-fade-in mt-6">
-                        <div className="relative">
-                            <div className="absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-[var(--bg-card)] to-transparent z-10 pointer-events-none" />
-                            <div className="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-[var(--bg-card)] to-transparent z-10 pointer-events-none" />
+                    <div className="animate-fade-in mt-5 min-w-0">
+                        <p className="text-xs text-[var(--text-secondary)] mb-2 text-center">
+                            Desliza horizontalmente para ver todo el año ↔
+                        </p>
 
-                            <p className="text-xs text-[var(--text-secondary)] mb-2 text-center">
-                                Desliza para ver todo el año →
-                            </p>
-
-                            <div
-                                className="flex gap-[2px] overflow-x-auto pb-3 scrollbar-thin scrollbar-thumb-[var(--border)] scrollbar-track-transparent"
-                                ref={heatmapRef}
-                            >
-                                <div className="flex flex-col gap-[2px] shrink-0 text-[9px] text-[var(--text-secondary)] mr-1.5">
+                        <div
+                            className="w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain pb-2 pt-0.5 px-0.5 scrollbar-thin scrollbar-thumb-[var(--border)] scrollbar-track-transparent"
+                            ref={heatmapRef}
+                        >
+                            <div className="inline-flex items-start gap-[3px] min-w-max">
+                                <div className="sticky left-0 z-10 flex flex-col gap-[3px] shrink-0 text-[9px] text-[var(--text-secondary)] bg-[var(--bg-card)] pr-1.5">
+                                    <div className="h-[14px]" aria-hidden />
                                     {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => (
                                         <div key={d} className="h-[11px] flex items-center justify-center w-3">
                                             {d}
                                         </div>
                                     ))}
                                 </div>
-                                {yearHeatmap.map((week, wi) => (
-                                    <div key={wi} className="flex flex-col gap-[2px]">
+                                {yearHeatmap.weeks.map((week, wi) => (
+                                    <div key={wi} className="flex flex-col gap-[3px] shrink-0">
+                                        <div className="h-[14px] text-[9px] leading-[14px] text-[var(--text-secondary)] whitespace-nowrap">
+                                            {yearHeatmap.monthLabels[wi]}
+                                        </div>
                                         {week.map((cell, di) => {
                                             if (!cell) return <div key={di} className="w-[11px] h-[11px]" />;
                                             const { date, isFuture } = cell;
                                             const count = consistency[date] || 0;
                                             const intensity = getHeatmapIntensity(count);
+                                            const isSelected = selectedHeatmapDate === date;
                                             return (
-                                                <div
+                                                <button
                                                     key={di}
+                                                    type="button"
+                                                    disabled={isFuture}
                                                     role="gridcell"
+                                                    onClick={() => setSelectedHeatmapDate(prev => (prev === date ? null : date))}
                                                     aria-label={`${date}: ${isFuture ? 'Futuro' : count ? count + ' sesiones' : 'Sin actividad'}`}
-                                                    className={`w-[11px] h-[11px] rounded-[2px] ${isFuture ? 'bg-[var(--bg-dark)] opacity-30' : intensityColors[intensity]} ${date === todayStr ? 'ring-1 ring-[var(--primary)]' : ''} transition-all`}
+                                                    className={`w-[11px] h-[11px] rounded-[2px] ${isFuture ? 'bg-[var(--bg-dark)] opacity-30 cursor-default' : intensityColors[intensity]} ${date === todayStr ? 'ring-1 ring-[var(--primary)]' : ''} ${isSelected ? 'ring-1 ring-white' : ''} transition-all`}
                                                     title={`${date}: ${isFuture ? 'Futuro' : count ? count + ' sesiones' : 'Sin actividad'}`}
                                                 />
                                             );
