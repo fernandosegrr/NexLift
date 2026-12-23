@@ -1,7 +1,7 @@
 # NexLift - Documentación Completa del Proyecto
 
 > **Documentación exhaustiva para IAs y desarrolladores que trabajen en este proyecto.**
-> **Versión:** 4.2.0 | **Última actualización:** 2 Diciembre 2026
+> **Versión:** 4.2.2 (`19cfc6e`) | **Última actualización:** 22 Diciembre 2026
 > **Historial de versiones:** [`changelog.md`](changelog.md) | **Schema:** `server/prisma/schema.prisma`
 > **Checklist camino caliente:** [`checklist-cero-bugs.md`](checklist-cero-bugs.md)
 
@@ -22,16 +22,19 @@ A diferencia de una simple libreta de notas de gimnasio, NexLift se diferencia p
 ### Stack Tecnológico Real
 
 ```
-Frontend:   React 19.2 + Vite 7.2 + Tailwind CSS 4.1 + Recharts 3.6 + Lucide React
-PWA:        Service Worker (Cache-first estáticos / Network-first API / Background sync) + Manifest
-Backend:    Express.js 4.18 (ÚNICO backend en dev y prod) + Prisma ORM 6.0 + PostgreSQL
-Seguridad:  JWT (365 días con tokenVersion para revocación inmediata) + bcryptjs + Helmet + Rate Limiting
-Push:       Web Push (VAPID) en segundo plano (recordatorio de descanso y creatina escalonada)
-Fotos:      Cloudinary (con SLA y firma autenticada) con fallback automático a Catbox.moe
-IA:         OpenAI GPT-4o-mini (opcional, para deduplicación de ejercicios y armado de rutina diaria)
-Reportes:   jsPDF 4.0 + html2canvas + jsPDF-AutoTable (PDFs de sesión y de periodo)
-Deploy:     Docker multi-stage en VPS (EasyPanel / Dokku / CapRover) con sync automático de Prisma
-Tests:      180 tests automatizados (104 Node tests en backend + 76 Vitest tests en frontend)
+Monorepo:   npm workspaces (client, server, packages/shared) — Node >=24.22.0 <25 / npm >=11.19.1 <12
+Frontend:   React 19.2 + Vite 7.2 + Tailwind CSS 4.1 + Recharts 3.6 + Lucide React + Dexie + TanStack Query + @zxing/browser
+UI/PWA:     Liquid Glass (Ley de Snell) + OLED oscuro + Service Worker + Manifest
+Backend:    Monolito modular en server/src/modules/ (15 módulos); Express operativo + Fastify 5 de ensayo
+Base datos: PostgreSQL + Prisma ORM 6.19.3 (27 modelos, 7 migraciones versionadas en server/prisma/migrations/)
+Shared TS:  @nexlift/shared (contratos y motor deportivo TS; compila a client/src/generated/ y server/src/generated/)
+Seguridad:  JWT (365 días con tokenVersion) + bcryptjs + Helmet + Rate Limiting + API-MATRIX auditada
+Push:       Web Push (VAPID) en segundo plano (descanso, re-enganche y creatina escalonada)
+Fotos:      Cloudinary (autenticado) con fallback a Catbox.moe; escáner de comidas con Sharp (quita EXIF/GPS)
+IA:         OpenAI GPT-4o-mini (opcional, fallback determinista para dedup, rutina diaria, energía y foto)
+Reportes:   jsPDF 4.0 + html2canvas + jsPDF-AutoTable (PDFs de sesión y periodo)
+Deploy:     Dockerfile raíz (= Dockerfile.release, Node 24.22.1, arranque server/deploy/release-http.mjs sin DDL)
+Tests:      383 ejecutados (254 Vitest client + 107 server script + 22 server diary/catalog)
 ```
 
 ---
@@ -40,36 +43,40 @@ Tests:      180 tests automatizados (104 Node tests en backend + 76 Vitest tests
 
 ```
 NexLift/
+├── package.json + package-lock.json # npm workspaces (install-strategy=nested)
+├── packages/shared/            # Contratos y motor deportivo TypeScript (@nexlift/shared)
+├── configs/                    # Bases TypeScript compartidas
+├── scripts/                    # Verificación monorepo, build-typescript, auditoría y catálogos
+├── docs/                       # Runbooks, seguridad, Diario, Coach, TypeScript y capturas
 ├── client/                     # Frontend SPA en React 19 + Vite 7
 │   ├── public/                 # sw.js, manifest.json, iconos OLED
-│   ├── src/
-│   │   ├── components/         # Componentes UI reutilizables
-│   │   │   ├── goals/          # GoalCard.jsx, GoalSection.jsx
-│   │   │   ├── layout/         # Layout.jsx (Nav 4 tabs + Brand bar móvil)
-│   │   │   └── ui/             # Celebration, MuscleIcon, Portal, Toast, WeekdayPicker
-│   │   ├── context/            # AuthContext.jsx (sesión, tokenVersion, push)
-│   │   ├── data/               # exercises.js, routineTemplates.js, strengthStandards.js
-│   │   ├── pages/              # 17 páginas completas (Dashboard, Workout, Progress, etc.)
-│   │   ├── services/           # api.js (cliente HTTP), offlineQueue.js (storage de cola)
-│   │   └── utils/              # smartLoading, dates, exerciseName, goalPlanner, routineDays, etc.
-│   └── vitest.config.js        # Configuración de pruebas unitarias
-├── server/                     # Backend Express 4 (ÚNICO backend)
-│   ├── prisma/schema.prisma    # Esquema PostgreSQL (fuente única de verdad)
-│   ├── src/
-│   │   ├── index.js            # Entry point Express, endpoints HTTP, tareas en background
-│   │   ├── logic.js            # Funciones puras extraídas y testeadas (fechas, smart loading, etc.)
-│   │   ├── logic.test.js       # Suite de 104 tests automatizados del backend
-│   │   ├── data/               # exerciseCatalog.js, splitTemplates.js (catálogos de backend)
-│   │   ├── services/           # aiRoutineAgent, aiRoutineService, backupService, exerciseAgent
-│   │   └── utils/              # exerciseName.js (normalización)
-│   ├── scripts/                # Scripts de mantenimiento (migraciones de fotos, fix de RIR)
-│   ├── analyze-suggestions.mjs # Script de calibración de sugerencias
-│   ├── backfill-routine-weekday.mjs # Migración de días de rutina
-│   └── restore-backup.mjs      # Restauración automatizada de backups de Cloudinary
+│   └── src/
+│       ├── components/         # goals/, layout/ (LiquidGlassDefs, SyncStatus, Layout), ui/
+│       ├── context/            # AuthContext.jsx
+│       ├── data/               # exercises.js, routineTemplates.js, strengthStandards.js
+│       ├── features/           # coach/, diary/, offline/, progress/, workouts/ (TS/JS)
+│       ├── generated/          # Artefactos generados desde @nexlift/shared
+│       ├── pages/              # 19 páginas (incl. Diary.jsx y Coach.jsx)
+│       ├── services/           # api.js, offlineQueue.js, operationSync, workoutDrafts
+│       └── utils/              # smartLoading, hypertrophyLoading, dates, appearance, liquidGlassEngine
+├── server/                     # Backend modular (Express operativo / Fastify de ensayo)
+│   ├── prisma/                 # schema.prisma (27 modelos) + 7 migraciones versionadas
+│   ├── deploy/                 # release-http.mjs, preflight, planes de migración/upgrade
+│   ├── data/                   # Snapshot del catálogo nutricional USDA FDC/MX (8,232 alimentos)
+│   ├── audit/                  # Informes PHASE, API-MATRIX.md y api-inventory.json
+│   └── src/
+│       ├── index.js            # Entry point Express operativo
+│       ├── entrypoints/        # fastify.mjs (ensayo opt-in local)
+│       ├── generated/          # Artefactos CJS generados desde @nexlift/shared
+│       ├── modules/            # 15 dominios: ai, auth, backups, bodyTracking, coach, diary,
+│       │                       #   exercises, goals, mesocycles, notifications, operations,
+│       │                       #   routines, shortcuts, training, workouts
+│       ├── logic.js            # Funciones puras (CDMX, smart loading, plateau, validación)
+│       └── services/           # aiRoutineAgent, aiRoutineService, backupService/Restore, etc.
 ├── .agent/                     # Suite de documentación técnica para desarrolladores e IAs
 ├── CLAUDE.md                   # Guía de convenciones para desarrollo
-├── Dockerfile                  # Build multi-stage para VPS con auto db push
-└── README.md                   # Presentación del proyecto para usuarios
+├── Dockerfile                  # Build multi-stage v4 (equivalente a Dockerfile.release, sin DDL)
+└── README.md                   # Presentación del proyecto
 ```
 
 ---
@@ -476,47 +483,29 @@ El proyecto no comparte un paquete `shared/` para mantener el backend autoconten
 
 ---
 
-## 🚀 Comandos de Desarrollo y Verificación
+## 🚀 Comandos de Desarrollo y Verificación (Monorepo v4)
 
 ```bash
-# ================= BACKEND =================
-cd server
+# Desde la raíz del monorepo (Node 24.22.x / npm 11.19.x)
+npm ci
+npm run db:generate         # Offline, sin leer .env operativo
+npm run build               # shared + client + server
+npm run check:generated     # Verifica los 16 artefactos en client/server generated/
+npm run typecheck           # Typecheck de @nexlift/shared, client y server
 
-# Iniciar servidor en desarrollo con hot reload
-npm run dev
+# Pruebas unitarias
+npm run test:client         # Vitest — 254 tests (18 archivos)
+npm run test:server         # Node test runner — 107 tests (logic.test.js + aiRoutineService.test.js)
+# Nota: 4 suites extra de Diario (22 tests) aún no están en server/package.json "test":
+node --test server/src/modules/diary/energyEngine.test.js server/src/modules/diary/phase3.test.js server/src/modules/diary/photoAnalysis.test.js server/src/modules/diary/catalog/catalog.test.js
 
-# Ejecutar suite de pruebas unitarias (104 tests)
-npm test
+# Desarrollo local
+npm run dev:server          # Solo destino local autorizado
+npm run dev:client
 
-# Sincronizar cambios del schema Prisma con la base de datos
-npm run db:push
-
-# Inspeccionar base de datos con GUI web
-npm run db:studio
-
-# Forzar backup manual a Cloudinary
-node -e "import('./src/services/backupService.js').then(b => console.log('Backup service loaded'))"
-curl -X POST http://localhost:3001/api/backup/run -H "Authorization: Bearer <TOKEN>"
-
-# Restaurar backup de Cloudinary (dry-run primero, luego aplicar)
-node restore-backup.mjs
-node restore-backup.mjs --apply
-
-# Analizar telemetría de calibración de sugerencias
-node analyze-suggestions.mjs
-
-# ================= FRONTEND =================
-cd client
-
-# Iniciar servidor de desarrollo Vite
-npm run dev
-
-# Ejecutar suite de pruebas unitarias (76 tests)
-npm test
-
-# Compilar para producción (validación de tipos y chunks)
-npm run build
-
-# Preview del build de producción
-npm run preview
+# Auditoría y checks conocidos
+npm run check               # Actualmente falla: client/package-lock.json no incluye @zxing/browser@0.2.0
+npm run audit:api           # Genera/verifica API-MATRIX.md y api-inventory.json
 ```
+
+> ⚠️ **Base de datos en v4:** prohibido `prisma db push` / `migrate reset` sobre bases persistentes. Usar los planes/scripts de `server/deploy/` y consultar [docs/RELEASE-V4-RUNBOOK.md](../docs/RELEASE-V4-RUNBOOK.md).

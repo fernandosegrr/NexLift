@@ -1,8 +1,8 @@
 # Plan de mejoras de NexLift — para ejecutar con una IA
 
-> **Estado (17 Octubre 2026):** P0–P5 **completadas** (v2.5.0 → v2.6.2). Mejoras de producto y estabilidad v2.7.x–v2.9.x completadas. **v3.0.0 completada** (recordatorios escalonados de creatina, Daily Check-in de hábitos, endpoints agrupados de 1 solo round-trip `stats/home` y `stats/progress-page`, importación web de backups y 180 tests automatizados — ver `.agent/changelog.md`).
->
-> Este archivo queda como referencia histórica y metodológica de la evolución de las fases de ingeniería del proyecto.
+> **⚠️ ARCHIVO HISTÓRICO (v2.5 → v3.0.0, 17 Octubre 2026).** P0–P5 están completadas.
+> Sus "Reglas globales" de abajo **no aplican a v4.x**: hoy existe `@nexlift/shared` (con `npm run check:generated`), el backend es modular (`server/src/modules/`) y está prohibido `prisma db push` sobre bases persistentes.
+> Consulta [`.agent/context.md`](context.md), [`.agent/checklist-cero-bugs.md`](checklist-cero-bugs.md) y [`docs/RELEASE-V4-RUNBOOK.md`](../docs/RELEASE-V4-RUNBOOK.md).
 
 
 ---

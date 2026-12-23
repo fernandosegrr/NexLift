@@ -3,7 +3,23 @@
 > Historial completo de versiones, movido desde `context.md` (8 Jul 2026) para mantener el contexto principal en un tamaño legible de una sola pasada.
 > Las reglas vivas del proyecto están en `.agent/context.md` — este archivo es solo historia.
 
-### v4.2.1 (2 Diciembre 2026) - **Current**
+### v4.2.2 (7 Diciembre 2026) - **Current**
+**FEAT/FIX (`19cfc6e`) — Auditoría integral de Diario, recomendaciones de entrenamiento, constancia 365 días y estadísticas.**
+
+*   **Constancia y calendario CDMX (`Dashboard.jsx`, `Progress.jsx`, `server/src/modules/training/routes.js`):**
+    - Corrige el modal de **Constancia 365 días** y el cálculo de racha real en día civil `America/Mexico_City`.
+    - Alinea consultas Prisma en `/api/stats/home` y `/api/stats/*` (`CardioSession.activity`, `DiaryEntry` / `DiaryPreferences`).
+*   **Diario y motor energético (`energyEngine.js`, `activity.js`, `products.js`, `diary/routes.js`, `CalorieWizard.jsx`, `DiarySheet.jsx`, `MealReview.jsx`, `NutritionTrends.jsx`, `energyHelpers.ts`):**
+    - Añade soporte de **TDEE adaptativo (EWMA)**, refinamiento del perfil juvenil/DRI, manejo de `100ml` en `_100g` de Open Food Facts, inclinación en caminadora y ajustes de escáner/fotos/registro rápido.
+    - Refina la clasificación biomecánica (ej. Press francés como aislamiento).
+*   **Entrenamiento, Smart Loading y seguridad de recarga (`Workout.jsx`, `SetCard.tsx`, `useRestTimer.ts`, `hypertrophyLoading.ts`, `EditSession.jsx`, `EditRoutine.jsx`, `BodyTracking.jsx`, `NewGoal.jsx`, `api.js`, `offlineQueue.js`):**
+    - Refina motor V2 de hipertrofia (`@nexlift/shared/src/domain/training/hypertrophyLoading.ts` y artefactos generados en `client/src/generated/` y `server/src/generated/`).
+    - Mejora seguridad al recargar `Workout.jsx`, manejo de temporizador de descanso, cola offline y reportes de errores/toasts.
+    - Añade `server/src/modules/exercises/routes.js` (configuración de músculo y carga por ejercicio).
+*   **Auditoría de seguridad y pruebas (`scripts/audit-backend.mjs`, `server/audit/security/API-MATRIX.md`, `api-inventory.json`, `scripts/fixtures/phase9/security-statements.json`):**
+    - Actualiza el inventario/matriz de seguridad de la API y pruebas (`hypertrophyLoading.test.js`, `energyEngine.test.js`, `smart-loading.test.mjs`).
+
+### v4.2.1 (2 Diciembre 2026)
 **FIX — Pulido móvil iOS PWA, comida por hora en Diario, Liquid Glass inmediato en calendario y recalibración del gasto calórico de entrenamiento.**
 
 *   **FIX — Franja negra inferior en PWA iOS (`index.html`, `index.css`, `shell.css`, `Layout.jsx`):**

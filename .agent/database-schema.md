@@ -1,9 +1,6 @@
 # NexLift — Diccionario del Modelo de Datos (Prisma / PostgreSQL)
 
-Actualización Fase 6: el modelo vigente conserva 17 entidades y tiene 166 columnas,
-propiedad directa y snapshots en WorkoutLog, Exercise desvinculable/archivable y
-retención SQL restrictiva. Este diccionario v3 y el inventario 2.1 son referencias
-históricas. Ver [decisiones y catálogo actual](../server/audit/database/PHASE-6-COMPLETE.md).
+Actualización v4.2.2 (`19cfc6e`, 22 Diciembre 2026): **`server/prisma/schema.prisma` define actualmente 27 modelos** y **`server/prisma/migrations/` contiene 7 migraciones versionadas** (`0_init`, `202610180001_phase31_operations`, `202610220001_phase6_history`, `202610230001_coach`, `202611300001_diary`, `202611300002_diary_activity_quick`, `202612010001_food_catalog`). Las secciones 1–13 conservan el detalle histórico de v3; las secciones 14–23 resumen los modelos añadidos en Coach, Diario y Catálogo MX.
 
 > Especificación exhaustiva de entidades, tipos de datos, relaciones, índices y reglas de integridad referencial.
 > **Versión:** 3.0.0 | **Esquema:** `server/prisma/schema.prisma`
@@ -30,8 +27,18 @@ erDiagram
     User ||--o{ PushSubscription : "posee"
     User ||--o{ PendingReminder : "recibe"
     User ||--o{ SuggestionLog : "recibe"
-    User ||--o| TrainingProfile : "configura"
+    User ||--o{ TrainingProfile : "configura"
     User ||--o{ CardioSession : "registra"
+    User ||--o{ CoachCheckIn : "registra"
+    User ||--o{ CoachExerciseConfig : "configura"
+    User ||--o{ CoachMeasurement : "registra"
+    User ||--o{ CoachSuggestion : "recibe"
+    User ||--o{ DiaryDay : "registra"
+    User ||--o| DiaryPreferences : "configura"
+    User ||--o{ DiaryMealTemplate : "guarda"
+    User ||--o{ DiaryEntryReceipt : "posee"
+
+    DiaryDay ||--o{ DiaryEntry : "contiene"
 
     Routine ||--o{ RoutineDay : "contiene"
     Routine ||--o{ RoutineBlock : "organiza"
@@ -283,3 +290,23 @@ Configuración 1:1 por usuario para alimentar la generación de la rutina diaria
 | `daysPerWeek` | `Int` | No | — | Días disponibles de entrenamiento por semana (2-6). |
 | `equipment` | `String[]` | No | — | Subconjunto de: `barbell`, `dumbbell`, `machine`, `cable`, `bodyweight`. |
 | `experienceLevel`| `String` | No | — | `'beginner'` \| `'intermediate'` \| `'advanced'`. |
+
+---
+
+## 🆕 Modelos añadidos en v4 (Coach, Diario y Catálogo MX)
+
+### 14–17. Módulo Coach (`202610230001_coach`, desarrollo / opt-in)
+- **`CoachCheckIn`**: registro diario (`@@unique([userId, date])`) de `sleepHours`, `sleepQuality`, `energy`, `fatigue`, `stress` y `soreness` (`Json`).
+- **`CoachExerciseConfig`**: configuración por ejercicio (`exerciseId @unique`) de `directMuscle`, `secondaryMuscles`, `indirectWeight`, `equipment`, `increment` y `availableLoads`.
+- **`CoachMeasurement`**: medidas corporales por zona (`@@unique([userId, date, zone])`, `cm`, `quality`).
+- **`CoachSuggestion`**: trazabilidad de sugerencias presentadas (`payload Json`, `referenceHash`, `outcome`, `resultSetId? @unique`, `resultHash?`).
+
+### 18–23. Módulo Diario y Catálogo Nutricional MX (`202611300001_diary`, `202611300002_diary_activity_quick`, `202612010001_food_catalog`)
+- **`DiaryDay`**: día civil CDMX (`@@unique([userId, date])`), `waterMl`, `steps?`, `notes`, `supplements[]`, `closed`.
+- **`DiaryEntry`**: alimento confirmado vinculado a `DiaryDay` (`meal`, `name`, `grams`, `baseGrams`, `kcal`, `protein`, `carbs`, `fat`, `foodKey?`, `source?`, `barcode?`, `basisUnit?`, `portionLabel?`, `portionQuantity?`, `preparation?`, `sourceVersion?`, `externalId?`, `missingNutrients[]`).
+- **`FoodCatalogItem`**: catálogo global USDA FDC/MX + legado CNF (`@@unique([source, externalId])`, `nameOriginal`, `nameEs`, `aliases[]`, `basisUnit`, `basisAmount`, `kcal/protein/carbs/fat` anulables, `completeness`, `portions Json`, `searchText`, `searchTokens[]`, `popularityRank`, `isMexicanCurated`, `referenceNote?`).
+- **`DiaryPreferences`**: metas y preferencias 1:1 por usuario (`cupMl`, `sections[]`, `kcal?`, `protein?`, `carbs?`, `fat?`, `energyProfile Json?` con perfil energético del cuestionario y TDEE adaptativo).
+- **`DiaryMealTemplate`**: comidas/recetas guardadas (`name`, `kind`, `servings`, `items Json`).
+- **`DiaryEntryReceipt`**: comprobante de idempotencia del Diario (`id`, `userId`, `hash`).
+
+> Los otros 4 modelos del total de **27** en `schema.prisma` (`CardioSession`, `CardioSegment`, `WorkoutLog`/`SetLog` con snapshots y ownership directo de Fase 6) ya están documentados en `server/prisma/schema.prisma` y [PHASE-6-COMPLETE.md](../server/audit/database/PHASE-6-COMPLETE.md).
