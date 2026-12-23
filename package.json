@@ -19,6 +19,7 @@
     "test": "node scripts/verify-monorepo.mjs",
     "test:client": "npm test --workspace client",
     "test:server": "npm test --workspace nexlift-server",
+    "test:ci": "node scripts/test-ci.mjs && npm test --workspace client && npm run test:contracts --workspace client && npm run test:frontend --workspace client",
     "test:unit": "npm run test --workspaces --if-present",
     "test:monorepo": "node --test scripts/test/monorepo.test.mjs",
     "build": "npm run build:shared && npm run build:client && npm run build:server",

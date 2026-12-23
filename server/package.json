@@ -33,6 +33,7 @@
     "verify:staging": "node test/verify-staging.mjs",
     "test:operations": "node --test test/operation-contract.test.js",
     "test:operations:integration": "node test/run-operation-integration.mjs",
+    "test:offline-sync:integration": "node test/run-offline-sync-integration.mjs",
     "verify:operations": "node test/verify-operations.mjs",
     "test:sync:integration": "node test/run-sync-integration.mjs",
     "verify:sync": "node test/verify-sync.mjs",

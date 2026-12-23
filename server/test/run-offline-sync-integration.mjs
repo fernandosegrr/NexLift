@@ -34,7 +34,7 @@ let started = false;
 try {
     run('initdb', ['-D', data, '-U', user, '--auth=trust', '--no-locale', '--encoding=UTF8']);
     // En Windows el servidor hereda los pipes y dejaría colgado spawnSync.
-    run('pg_ctl', ['-D', data, '-l', path.join(root, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port}`, '-w', 'start'], { stdio: 'ignore' });
+    run('pg_ctl', ['-D', data, '-l', path.join(root, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port}${process.platform === 'win32' ? '' : ` -k ${root}`}`, '-w', 'start'], { stdio: 'ignore' });
     started = true;
     run('createdb', [...connection, database]);
     // Las migraciones exigen una base nueva, marcada como desechable.
