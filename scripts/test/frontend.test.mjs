@@ -89,7 +89,7 @@ test('8 Edge actual App: remote cache, invalidation, account switch, ignored lat
 });
 
 test('8 private reads and cache adapter never replace the offline protocol or service worker', async () => {
-    for (const file of ['main.jsx', 'pages/Workout.jsx', 'pages/EditSession.jsx', 'pages/Dashboard.jsx', 'pages/Progress.jsx', 'pages/Routines.jsx', 'pages/RoutineDetail.jsx', 'pages/BodyTracking.jsx', 'app/RemoteProvider.jsx']) {
+    for (const file of ['main.jsx', 'pages/Workout.jsx', 'features/workouts/ExerciseHeader.jsx', 'features/workouts/ExerciseStatus.jsx', 'features/workouts/HistorySheet.jsx', 'features/workouts/PrescriptionCard.jsx', 'features/workouts/RestTimerPill.jsx', 'features/workouts/SessionSummary.jsx', 'features/workouts/WarmupCalculator.jsx', 'features/workouts/WorkoutActions.jsx', 'features/workouts/WorkoutSkeleton.jsx', 'features/workouts/WorkoutTopBar.jsx', 'pages/EditSession.jsx', 'pages/Dashboard.jsx', 'pages/Progress.jsx', 'pages/Routines.jsx', 'pages/RoutineDetail.jsx', 'pages/BodyTracking.jsx', 'app/RemoteProvider.jsx']) {
         const source = await readFile(path.join(root, 'client/src', file), 'utf8');
         const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JSX), bindings = new Set(), tags = new Set();
         const visit = node => {

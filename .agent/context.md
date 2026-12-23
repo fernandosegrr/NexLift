@@ -107,6 +107,7 @@ NexLift/
 ### 2. Workout (`Workout.jsx`)
 **Ruta:** `/workout/:dayId`
 Página crítica para registrar el entrenamiento activo. Series-first (lo primero que ve el usuario son las tarjetas de series).
+`pages/Workout.jsx` solo orquesta; hooks, cálculos y piezas viven en `client/src/features/workouts/`. Las pruebas del flujo están en `pages/Workout.flow.test.jsx`.
 - **Persistencia en tiempo real (`useWorkoutPersistence`):** Guarda en `localStorage` (`workout_${dayId}`) en cada pulsación de tecla para evitar pérdida de datos si el móvil cierra la pestaña o se apaga. Expira en 24h.
 - **Smart Loading (Doble Progresión Autorregulada por RIR) — 100% local, sin latencia:**
   - **Serie 1 (Inter-sesión):** `computeWorkoutSuggestion` analiza la última sesión completa (ventana de 10). Si completaste el tope de reps con RIR ≤ 1 o todas las series tocaron el tope, sube peso (5kg piernas / 2.5kg torso) y reinicia reps. Nunca sugiere bajar peso entre días.
