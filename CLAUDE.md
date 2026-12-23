@@ -27,7 +27,11 @@ npm run db:generate         # Offline, sin leer .env operativo
 npm run dev:server          # Solo destino de desarrollo autorizado
 npm run dev:client
 npm test                    # Copia nueva + bases desechables verificadas
+npm run test:ci             # Lo que corre el CI: pruebas sin base de datos ni navegador
+npm run locks:sync          # Tras cambiar dependencias: lockfiles de client/ y server/
 ```
+
+El CI (`.github/workflows/ci.yml`) corre en cada push y pull request y no despliega. No uses `npm audit fix`: deshace la estructura anidada del lockfile que exige `.npmrc`; actualiza paquete por paquete y luego `npm run locks:sync`. `scripts/test-ci.mjs` nombra las pruebas que quedan fuera: las de Edge (solo Windows) y 6 que comparan el código con copias congeladas y ya fallaban antes.
 
 ## Prisma: migraciones versionadas, nunca `db push`
 `server/prisma/schema.prisma` tiene **27 modelos** y `server/prisma/migrations/` **7 migraciones**: `0_init`, `202610180001_phase31_operations`, `202610220001_phase6_history`, `202610230001_coach`, `202611300001_diary`, `202611300002_diary_activity_quick`, `202612010001_food_catalog`. Las de 3.1, Fase 6, coach y diary abortan fuera de una base desechable marcada; las dos últimas no llevan ese guard. **No ejecutar `db push`, `migrate dev/deploy/resolve`, resets ni reparaciones sobre producción o staging persistente**: producción solo se cambia con los planes revisados de `server/deploy/`. No modificar los bytes de migraciones ya recibidas (el arranque compara checksums y catálogo). `npm run db:generate` genera sin leer .env; `npm run test:database:integration` crea su propio clúster. Los informes PHASE y el código actual prevalecen sobre las secciones históricas v3 restantes de esta guía.
