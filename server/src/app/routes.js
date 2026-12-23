@@ -13,13 +13,14 @@ import { registerRoutes as goals } from '../modules/goals/routes.js';
 import { registerRoutes as backups } from '../modules/backups/routes.js';
 import { registerRoutes as coach } from '../modules/coach/routes.js';
 import { registerRoutes as diary } from '../modules/diary/routes.js';
+import { registerRoutes as photos } from '../modules/photos/routes.js';
 import { createHash } from 'node:crypto';
 import { authInputError } from '../modules/auth/validation.js';
 
 export function buildRoutes(services) {
     const routes = [];
     for (const [domain, register] of Object.entries({ auth, routines, mesocycles, exercises, ai, workouts, operations,
-        shortcuts, notifications, training, bodyTracking, goals, backups, coach, diary })) {
+        shortcuts, notifications, training, bodyTracking, goals, backups, coach, diary, photos })) {
         const app = Object.fromEntries(['get', 'post', 'put', 'delete'].map(method => [method, (path, ...handlers) => {
             const handler = handlers.pop();
             if (typeof handler !== 'function' || handlers.some(guard => !['auth', 'rate'].includes(guard?.kind))) throw new Error('Invalid route definition');
@@ -57,7 +58,9 @@ export function buildRoutes(services) {
     }
     if (new Set(keys).size !== keys.length) throw new Error('Duplicate route definition');
     // Fail closed: a new public endpoint must be explicitly reviewed here.
-    const publicRoutes = new Set(['POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/recover/question', 'POST /api/auth/recover/verify']);
+    // The photo route authenticates with a signed, short-lived URL instead.
+    const publicRoutes = new Set(['POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/recover/question', 'POST /api/auth/recover/verify',
+        'GET /api/photos/:kind/:id']);
     for (const route of routes) if (!route.guards.some(guard => guard.kind === 'auth') && !publicRoutes.has(`${route.method} ${route.path}`)) throw new Error('Missing authentication guard');
     return routes;
 }

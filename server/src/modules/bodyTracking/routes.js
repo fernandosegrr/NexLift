@@ -1,8 +1,16 @@
 import { mexicoCityDayBounds } from '../../logic.js';
 import { readCheckin, withCheckinLock, writeCheckin } from './checkin.js';
 import { sanitizeBodyMetrics, isValidHttpsUrl } from './validation.js';
+import { PHOTOS_UNAVAILABLE, parsePhotoRef } from '../../infrastructure/external/photos.js';
 
-export function registerRoutes(app, { prisma, authMiddleware, uploadPhoto , console }) {
+export function registerRoutes(app, { prisma, authMiddleware, uploadPhoto, photoLink, CLOUDINARY_CONFIGURED , console }) {
+// The stored value never leaves the server: the client gets signed links.
+const links = (userId, id, stored) => {
+    const value = (stored && String(stored).trim()) || null;
+    return { photo: photoLink(userId, 'body', id, value), photoThumb: photoLink(userId, 'body', id, value, 'thumb') };
+};
+const presented = log => { const { photo, photoThumb } = links(log.userId, log.id, log.photoUrl); return { ...log, photoUrl: photo, photo, photoThumb }; };
+const isUpload = photo => typeof photo === 'string' && (photo.startsWith('data:image') || photo.length > 500);
 app.get('/api/body/logs', authMiddleware, async (req, res) => {
     try {
         const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 90, 1), 500);
@@ -27,15 +35,9 @@ app.get('/api/body/logs', authMiddleware, async (req, res) => {
             take: limit
         });
 
-        // Map photoUrl to photo for frontend. Cadena vacía ≠ null en Prisma y
-        // se colaba como tile roto en la galería (caso real post-migración).
-        const mappedLogs = logs.map(log => ({
-            ...log,
-            photo: (log.photoUrl && String(log.photoUrl).trim()) || null,
-            photoUrl: (log.photoUrl && String(log.photoUrl).trim()) || null
-        }));
-
-        res.json(mappedLogs);
+        // Cadena vacía ≠ null en Prisma y se colaba como tile roto en la galería
+        // (caso real post-migración); presented() la convierte en null.
+        res.json(logs.map(presented));
     } catch (error) {
         console.error('Error fetching body logs:', error);
         res.status(500).json({ error: 'Failed to fetch body logs' });
@@ -87,9 +89,11 @@ app.post('/api/body/log', authMiddleware, async (req, res) => {
 
         // Upload de la foto si viene en base64.
         let photoUrl = null;
+        let photoError = null;
         if (hasPhoto) {
-            if (typeof photo === 'string' && (photo.startsWith('data:image') || photo.length > 500)) {
-                photoUrl = await uploadPhoto(photo);
+            if (isUpload(photo)) {
+                if (CLOUDINARY_CONFIGURED) photoUrl = await uploadPhoto(photo, req.userId);
+                else photoError = PHOTOS_UNAVAILABLE.error;
             } else if (isValidHttpsUrl(photo)) {
                 photoUrl = photo.trim();
             } else {
@@ -101,6 +105,7 @@ app.post('/api/body/log', authMiddleware, async (req, res) => {
         // La foto era el único dato y falló: no crear un registro vacío, avisar
         // para que se reintente.
         if (photoFailed && !hasNonPhotoData && !hasHabitData) {
+            if (photoError) return res.status(503).json(PHOTOS_UNAVAILABLE);
             return res.status(502).json({ error: 'No se pudo subir la foto. Intenta de nuevo.' });
         }
 
@@ -152,8 +157,9 @@ app.post('/api/body/log', authMiddleware, async (req, res) => {
 
         res.status(201).json({
             message: 'Body log saved!',
-            bodyLog: { ...bodyLog, photo: bodyLog.photoUrl },
-            photoFailed // true solo si había más datos y solo falló la foto
+            bodyLog: presented(bodyLog),
+            photoFailed, // true solo si había más datos y solo falló la foto
+            ...(photoError ? { photoError } : {})
         });
     } catch (error) {
         console.error('Error saving body log:', error);
@@ -183,7 +189,7 @@ app.get('/api/body', authMiddleware, async (req, res) => {
             id: log.id,
             date: log.date,
             weight: log.weight,
-            photo: log.photoUrl || null,
+            ...links(req.userId, log.id, log.photoUrl),
             note: log.note
         }));
 
@@ -215,11 +221,11 @@ app.get('/api/body/photos', authMiddleware, async (req, res) => {
 
         // Defensa extra: trim / hosts vacíos
         const mappedPhotos = photos
-            .filter(p => p.photoUrl && String(p.photoUrl).trim().startsWith('http'))
+            .filter(p => p.photoUrl && (parsePhotoRef(p.photoUrl) || String(p.photoUrl).trim().startsWith('http')))
             .map(p => ({
                 id: p.id,
                 date: p.date,
-                photo: p.photoUrl.trim(),
+                ...links(req.userId, p.id, p.photoUrl),
                 weight: p.weight,
                 note: p.note
             }));
@@ -245,17 +251,14 @@ app.post('/api/body', authMiddleware, async (req, res) => {
         // Upload photo if it's base64
         let photoUrl = null;
         if (photo) {
-            if (photo.startsWith('data:image') || photo.length > 500) {
-                try {
-                    console.log('📸 Uploading photo (legacy)...');
-                    photoUrl = await uploadPhoto(photo);
-                    console.log('✅ Photo uploaded:', photoUrl);
-                } catch (uploadError) {
-                    console.error('❌ Photo upload failed:', uploadError.message);
-                    photoUrl = null;
-                }
+            if (isUpload(photo)) {
+                if (!CLOUDINARY_CONFIGURED) return res.status(503).json(PHOTOS_UNAVAILABLE);
+                photoUrl = await uploadPhoto(photo, req.userId);
+                if (!photoUrl) return res.status(502).json({ error: 'No se pudo subir la foto. Intenta de nuevo.' });
+            } else if (isValidHttpsUrl(photo)) {
+                photoUrl = photo.trim();
             } else {
-                photoUrl = photo;
+                return res.status(400).json({ error: 'URL de foto inválida (debe usar HTTPS)' });
             }
         }
 
@@ -270,7 +273,7 @@ app.post('/api/body', authMiddleware, async (req, res) => {
 
         res.status(201).json({
             message: 'Body log saved!',
-            bodyLog: { id: bodyLog.id, date: bodyLog.date, weight: bodyLog.weight, photo: bodyLog.photoUrl }
+            bodyLog: { id: bodyLog.id, date: bodyLog.date, weight: bodyLog.weight, ...links(req.userId, bodyLog.id, bodyLog.photoUrl) }
         });
     } catch (error) {
         console.error('Error saving body log:', error);
@@ -303,7 +306,7 @@ app.put('/api/body/logs/:id', authMiddleware, async (req, res) => {
             }
         });
 
-        res.json({ bodyLog: { ...updated, photo: updated.photoUrl } });
+        res.json({ bodyLog: presented(updated) });
     } catch (error) {
         console.error('Error updating body log:', error);
         res.status(500).json({ error: 'Failed to update body log' });

@@ -210,7 +210,7 @@ export function analyzeCoachHypertrophy(input: CoachInput): CoachHypertrophy {
     const start = shiftTrainingCivilDate(day(input.now), 1 - input.days), previousStart = shiftTrainingCivilDate(start, -input.days);
     return { weight, measurements, changes, training: { days: new Set(sessions.map(s => day(s.date))).size, sessions: sessions.length, completedSets: sessions.flatMap(working).length, loadKgReps: load(sessions.flatMap(working)),
         previousLoadKgReps: load(input.sessions.filter(s => day(s.date) >= previousStart && day(s.date) < start).flatMap(working)) },
-        photos: body.filter(b => b.photoUrl && /^https:\/\//i.test(b.photoUrl)).map(b => ({ date: day(b.date), url: b.photoUrl! })),
+        photos: body.filter(b => b.photoUrl && /^(https:\/\/|\/api\/photos\/)/i.test(b.photoUrl)).map(b => ({ date: day(b.date), url: b.photoUrl! })),
         limitations: ['Un cambio de peso o perímetro es observado; no demuestra aumento muscular ni un porcentaje de hipertrofia.', 'Hidratación, horario, técnica y ubicación de la cinta pueden variar. Mediciones irregulares no se interpolan.', 'Las fotos son voluntarias, se abren a petición y nunca se envían al proveedor IA. Las estimaciones de báscula no demuestran tejido muscular.'] };
 }
 

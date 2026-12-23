@@ -2,6 +2,8 @@ import { operationalLog } from '../../operations/telemetry.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { compareCredential, passwordValid } from './validation.js';
+import { isValidHttpsUrl } from '../bodyTracking/validation.js';
+import { PHOTOS_UNAVAILABLE } from '../../infrastructure/external/photos.js';
 import { isDependencyUnavailable } from '../../operations/errors.js';
 
 function authFailure(error, req, res, event, message) {
@@ -13,7 +15,8 @@ function authFailure(error, req, res, event, message) {
     return res.status(status).json({ error: conflict ? 'La cuenta cambió. Vuelve a verificar tus credenciales.' : unavailable ? 'Servicio temporalmente no disponible' : message });
 }
 
-export function registerRoutes(app, { prisma, authMiddleware, rateLimit, uploadPhoto, JWT_SECRET , console, webSessions }) {
+export function registerRoutes(app, { prisma, authMiddleware, rateLimit, uploadPhoto, photoLink, CLOUDINARY_CONFIGURED, JWT_SECRET , console, webSessions }) {
+const avatarLink = user => photoLink(user.id, 'avatar', user.id, user.avatarUrl);
 const sessionResult = (handler) => (req, res) => { const result = handler(req); for (const [key, value] of Object.entries(result.headers)) res.set(key, value); return res.status(result.status).json(result.body); };
 app.post('/api/auth/web-session', authMiddleware, rateLimit({ max: 12 }), sessionResult(req => webSessions.exchange(req)));
 app.get('/api/auth/web-session', authMiddleware, sessionResult(req => webSessions.inspect(req)));
@@ -122,7 +125,7 @@ app.post('/api/auth/login', rateLimit(), async (req, res) => {
                 lastName: user.lastName,
                 phone: user.phone,
                 birthDate: user.birthDate,
-                avatarUrl: user.avatarUrl,
+                avatarUrl: avatarLink(user),
                 creatineReminderEnabled: user.creatineReminderEnabled,
                 creatineReminderTime: user.creatineReminderTime,
                 createdAt: user.createdAt
@@ -147,7 +150,7 @@ app.get('/api/auth/me', authMiddleware, async (req, res) => {
             }
         });
         if (!user) return res.status(404).json({ error: 'Usuario no encontrado' });
-        res.json(user);
+        res.json({ ...user, avatarUrl: avatarLink(user) });
     } catch (error) {
         authFailure(error, req, res, 'profile_failed', 'Error al obtener perfil');
     }
@@ -186,7 +189,7 @@ app.put('/api/auth/profile', authMiddleware, async (req, res) => {
             },
             select: { id: true, username: true, email: true, firstName: true, lastName: true, phone: true, birthDate: true, avatarUrl: true }
         });
-        res.json(user);
+        res.json({ ...user, avatarUrl: avatarLink(user) });
     } catch (error) {
         authFailure(error, req, res, 'profile_update_failed', 'Error al actualizar perfil');
     }
@@ -300,15 +303,16 @@ app.post('/api/auth/avatar', authMiddleware, async (req, res) => {
 
         // Upload
         let avatarUrl = null;
-        if (avatar.startsWith('data:image') || avatar.length > 500) {
-            console.log('📸 Uploading avatar...');
-            avatarUrl = await uploadPhoto(avatar);
+        if (typeof avatar === 'string' && (avatar.startsWith('data:image') || avatar.length > 500)) {
+            if (!CLOUDINARY_CONFIGURED) return res.status(503).json(PHOTOS_UNAVAILABLE);
+            avatarUrl = await uploadPhoto(avatar, req.userId);
             if (!avatarUrl) {
                 return res.status(400).json({ error: 'No se pudo subir la imagen (formato inválido o error del servicio)' });
             }
-            console.log('✅ Avatar uploaded:', avatarUrl);
+        } else if (isValidHttpsUrl(avatar)) {
+            avatarUrl = avatar.trim();
         } else {
-            avatarUrl = avatar;
+            return res.status(400).json({ error: 'URL de foto inválida (debe usar HTTPS)' });
         }
 
         // Update user
@@ -318,7 +322,7 @@ app.post('/api/auth/avatar', authMiddleware, async (req, res) => {
             select: { id: true, avatarUrl: true }
         });
 
-        res.json({ message: 'Avatar actualizado', avatarUrl: user.avatarUrl });
+        res.json({ message: 'Avatar actualizado', avatarUrl: avatarLink(user) });
     } catch (error) {
         console.error('Avatar upload error:', error);
         res.status(500).json({ error: 'Error al actualizar avatar' });
