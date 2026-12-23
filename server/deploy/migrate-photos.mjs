@@ -15,7 +15,9 @@
 // server that understands private references before running it with --apply,
 // and keep a copy of the .jsonl file it writes: a container loses it.
 import { createHash } from 'node:crypto';
-import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parsePhotoRef, photoPublicId, photoRef } from '../src/infrastructure/external/photos.js';
 
@@ -37,7 +39,8 @@ function plan(url, cloudName) {
 async function collect(prisma) {
     const photos = new Map();
     for (const { model, field, owner } of FIELDS) {
-        for (const row of await prisma[model].findMany()) {
+        const select = { id: true, [field]: true, ...(model === 'bodyLog' ? { userId: true } : {}) };
+        for (const row of await prisma[model].findMany({ where: { [field]: { not: null } }, select })) {
             const url = row[field];
             if (!url || parsePhotoRef(url)) continue;
             if (!photos.has(url)) photos.set(url, { url, owners: new Set(), records: [] });
@@ -123,6 +126,12 @@ export async function rollbackPhotos({ prisma, cloudinary, entries, apply = fals
     return summary;
 }
 
+// In the production image the server folder is read-only for this user.
+function journalPath() {
+    const name = `photo-migration-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`;
+    try { accessSync(process.cwd(), constants.W_OK); return path.resolve(name); } catch { return path.join(tmpdir(), name); }
+}
+
 async function main(args) {
     const { default: dotenv } = await import('dotenv');
     dotenv.config();
@@ -144,7 +153,7 @@ async function main(args) {
             const entries = readFileSync(args[back + 1], 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
             console.log(await rollbackPhotos({ prisma, cloudinary, entries, apply, log: console.log }));
         } else {
-            const file = `photo-migration-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`;
+            const file = journalPath();
             const summary = await migratePhotos({ prisma, cloudinary, cloudName, apply, log: console.log,
                 record: entry => appendFileSync(file, `${JSON.stringify(entry)}\n`) });
             console.log(summary);
