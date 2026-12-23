@@ -10,6 +10,7 @@ import { api } from '../services/api';
 import { useToast } from '../components/ui/Toast';
 import { useAuth } from '../context/AuthContext';
 import { mexicoCityDateStr } from '../utils/dates';
+import { withFreshLinks } from '../utils/signedPhotos';
 
 // ==========================================
 // CONSTANTS & CONFIG
@@ -1038,8 +1039,9 @@ export default function ExportReport() {
                     const pH = pW * 1.33;
                     const rowHeight = pH + 15;
 
+                    const current = await withFreshLinks(computed.photos, () => api.getBodyLogs(180));
                     const photoPayloads = await Promise.all(
-                        computed.photos.map(async (photo) => ({
+                        current.map(async (photo) => ({
                             ...photo,
                             dataUrl: await loadImageAsDataUrl(photo.photo || photo.photoUrl)
                         }))
