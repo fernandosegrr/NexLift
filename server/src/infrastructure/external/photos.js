@@ -1,83 +1,79 @@
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
-
-export function createPhotoService({ CLOUDINARY_CONFIGURED, cloudinary, fetch , console }) {
-const CATBOX_API = 'https://catbox.moe/user/api.php';
-
-function looksLikeImage(buffer) {
-    if (buffer.length < 12) return false;
-    if (buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF) return true; // JPEG
-    if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47) return true; // PNG
-    if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46) return true; // GIF
-    if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return true; // WebP
-    return false;
+// A private photo is stored as "cld:<public_id>.<format>", never as a URL, so
+// neither the database nor a backup holds anything that opens it.
+const REF = /^cld:(nexlift\/u\/([A-Za-z0-9_-]{1,64})\/[A-Za-z0-9_-]{1,64})\.([a-z0-9]{2,5})$/;
+export function parsePhotoRef(value) {
+    const match = typeof value === 'string' ? REF.exec(value) : null;
+    return match ? { publicId: match[1], ownerId: match[2], format: match[3] } : null;
 }
+export const photoRef = (publicId, format) => `cld:${publicId}.${format}`;
+export const photoPublicId = (userId, name = randomUUID()) => `nexlift/u/${userId}/${name}`;
 
-async function uploadToCloudinary(base64Data) {
-    try {
-        const result = await cloudinary.uploader.upload(base64Data, {
-            folder: 'nexlift',
-            resource_type: 'image'
-        });
-        return result.secure_url;
-    } catch (error) {
-        console.error('Cloudinary upload error:', error.message);
-        return null;
-    }
-}
+export const PHOTOS_UNAVAILABLE = Object.freeze({
+    error: 'Las fotos no están disponibles: falta configurar Cloudinary en el servidor',
+    code: 'PHOTOS_NOT_CONFIGURED'
+});
 
-async function uploadBase64ToCatbox(base64Data, extension = 'jpg') {
-    const base64Clean = base64Data.replace(/^data:image\/\w+;base64,/, '');
-    const buffer = Buffer.from(base64Clean, 'base64');
-    if (!looksLikeImage(buffer)) {
-        console.error('Catbox upload rejected: contenido no parece una imagen válida');
-        return null;
-    }
-    const filename = `nexlift_${Date.now()}.${extension}`;
+// A link lasts between 10 and 20 minutes and stays identical within a window,
+// so re-rendering a page does not download the same photo again.
+const WINDOW_SECONDS = 10 * 60;
+const SIZES = {
+    thumb: { width: 400, height: 400, crop: 'fill', quality: 'auto' },
+    full: { width: 1600, crop: 'limit', quality: 'auto' }
+};
+const BROWSER_FORMATS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif']);
 
-    // Create form data manually for fetch
-    const boundary = '----FormBoundary' + Math.random().toString(36).substring(2);
-    const body = Buffer.concat([
-        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="reqtype"\r\n\r\nfileupload\r\n`),
-        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="fileToUpload"; filename="${filename}"\r\nContent-Type: image/jpeg\r\n\r\n`),
-        buffer,
-        Buffer.from(`\r\n--${boundary}--\r\n`)
-    ]);
+export function createPhotoService({ prisma, JWT_SECRET, CLOUDINARY_CONFIGURED, cloudinary, fetch, console }) {
+    const key = createHmac('sha256', JWT_SECRET).update('nexlift:photo-url:v1').digest();
+    const sign = (...parts) => createHmac('sha256', key).update(parts.join('\n')).digest('base64url');
 
-    // Catbox es gratuito, anónimo y sin SLA — un fallo aislado (blip de red,
-    // timeout puntual) es más probable que un fallo real de la imagen, así que
-    // vale la pena reintentar un par de veces antes de darlo por perdido.
-    const MAX_ATTEMPTS = 3;
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    // Returns the stored reference, or null when the upload failed.
+    async function uploadPhoto(data, userId) {
+        if (!CLOUDINARY_CONFIGURED) return null;
         try {
-            const response = await fetch(CATBOX_API, {
-                method: 'POST',
-                headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
-                body,
-                signal: AbortSignal.timeout(15000)
-            });
-
-            if (!response.ok) throw new Error(`Catbox upload failed: ${response.status}`);
-            const url = (await response.text()).trim();
-            // No confiar a ciegas en lo que Catbox devuelva como texto — si alguna vez
-            // responde con una página de error en vez de una URL, eso NO debe guardarse
-            // como avatarUrl/photoUrl y servirse después como <img src>.
-            if (!/^https:\/\/files\.catbox\.moe\/.+/.test(url)) {
-                throw new Error(`respuesta inesperada: ${url.slice(0, 100)}`);
-            }
-            return url;
+            const result = await cloudinary.uploader.upload(data,
+                { public_id: photoPublicId(userId), resource_type: 'image', type: 'authenticated' });
+            return photoRef(result.public_id, result.format);
         } catch (error) {
-            console.error(`Catbox upload error (intento ${attempt}/${MAX_ATTEMPTS}):`, error.message);
-            if (attempt === MAX_ATTEMPTS) return null;
-            await new Promise(resolve => setTimeout(resolve, attempt * 800));
+            console.error('Cloudinary upload error:', error.message);
+            return null;
         }
     }
-    return null;
-}
 
-async function uploadPhoto(base64Data) {
-    if (CLOUDINARY_CONFIGURED) return uploadToCloudinary(base64Data);
-    return uploadBase64ToCatbox(base64Data, 'jpg');
-}
+    // What the client receives for a stored value. Older public URLs pass
+    // through until the migration script moves them.
+    function photoLink(userId, kind, id, value, size = 'full') {
+        if (!parsePhotoRef(value)) return value || null;
+        const expires = (Math.floor(Date.now() / 1000 / WINDOW_SECONDS) + 2) * WINDOW_SECONDS;
+        const signature = sign(userId, kind, id, size, expires, value);
+        return `/api/photos/${kind}/${encodeURIComponent(id)}?s=${size}&e=${expires}&t=${signature}`;
+    }
 
-return { CATBOX_API, looksLikeImage, uploadToCloudinary, uploadBase64ToCatbox, uploadPhoto };
+    // Null for anything that must not be served.
+    async function readPhoto({ kind, id, size, expires, signature }) {
+        if (!['body', 'avatar'].includes(kind) || !Object.hasOwn(SIZES, size) || !(expires * 1000 > Date.now())) return null;
+        const avatar = kind === 'avatar';
+        const record = avatar
+            ? await prisma.user.findUnique({ where: { id }, select: { id: true, avatarUrl: true } })
+            : await prisma.bodyLog.findUnique({ where: { id }, select: { userId: true, photoUrl: true } });
+        const userId = avatar ? record?.id : record?.userId;
+        const value = avatar ? record?.avatarUrl : record?.photoUrl;
+        const ref = parsePhotoRef(value);
+        if (!ref) return null;
+        const expected = Buffer.from(sign(userId, kind, id, size, expires, value));
+        const given = Buffer.from(signature);
+        if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+        // Another account's folder is never served. A folder whose account does
+        // not exist is a restore into a rebuilt database.
+        if (ref.ownerId !== userId && await prisma.user.findUnique({ where: { id: ref.ownerId }, select: { id: true } })) return null;
+        if (!CLOUDINARY_CONFIGURED) return { unavailable: true };
+        const url = cloudinary.url(ref.publicId, { type: 'authenticated', resource_type: 'image', secure: true, sign_url: true,
+            format: BROWSER_FORMATS.has(ref.format) ? ref.format : 'jpg', transformation: [SIZES[size]] });
+        const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+        if (!response.ok) throw new Error(`photo delivery ${response.status}`);
+        return { type: response.headers.get('content-type') || 'image/jpeg', bytes: Buffer.from(await response.arrayBuffer()) };
+    }
+
+    return { uploadPhoto, photoLink, readPhoto };
 }

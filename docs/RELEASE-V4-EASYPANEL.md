@@ -64,8 +64,9 @@ Opcionales, nunca necesarias para registrar entrenamientos:
   verificar claves y entrega con dispositivos aprobados antes de habilitarlo.
 - Cloudinary: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET;
   backups raw authenticated y fotos tienen contratos diferentes. Mantener archivos
-  externos y política de retención; poda sigue apagada. Fallback de fotos Catbox
-  conserva sus límites heredados y no asegura SLA/recuperación.
+  externos y política de retención; poda sigue apagada. Sin ellas no se
+  pueden subir fotos (503). Para las anteriores, `node deploy/migrate-photos.mjs`
+  (simula; `--apply` escribe) después de desplegar.
 - IA: OPENAI_API_KEY sólo si la función opcional se aprueba; ausencia usa matching
   determinista. No se inicia Coach.
 - Fastify: únicamente futuro cambio explícito del transporte y

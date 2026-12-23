@@ -136,7 +136,7 @@ Funciona instalada como app nativa (offline-first) y también admite registrar s
 
 ### 🏋️ Body Tracking
 - Peso corporal + 8 métricas de báscula inteligente (grasa, agua, músculo, hueso, visceral, proteína, BMI, BMR).
-- Fotos de progreso: suben a Cloudinary si está configurado, con fallback automático a Catbox.moe.
+- Fotos de progreso privadas en Cloudinary (entrega autenticada con enlaces firmados de corta duración). Sin Cloudinary no se pueden subir.
 - Comparador visual con deslizador y visor fullscreen con zoom.
 
 ### 📄 Reportes PDF
@@ -158,7 +158,7 @@ Funciona instalada como app nativa (offline-first) y también admite registrar s
 | Backend | Express.js — **único backend**, sirve la API y `client/dist` en el mismo puerto |
 | Base de datos | PostgreSQL + Prisma ORM |
 | Auth | JWT + bcryptjs |
-| Fotos | Cloudinary (opcional) con fallback a Catbox.moe |
+| Fotos | Cloudinary `authenticated` (opcional; sin él no se suben fotos) |
 | Notificaciones | web-push / VAPID (opcional) |
 | Dedup. de ejercicios | OpenAI gpt-4o-mini (opcional, con fallback determinista) |
 | Deploy | Docker en VPS (EasyPanel) |
@@ -217,7 +217,7 @@ VAPID_SUBJECT=mailto:tu-email@ejemplo.com
 
 OPENAI_API_KEY=         # Deduplicación de ejercicios al importar rutinas
 
-CLOUDINARY_CLOUD_NAME=  # Fotos de avatar/progreso (si faltan, cae a Catbox.moe)
+CLOUDINARY_CLOUD_NAME=  # Fotos de avatar/progreso y backup (si faltan, no se pueden subir fotos)
 CLOUDINARY_API_KEY=
 CLOUDINARY_API_SECRET=
 ```

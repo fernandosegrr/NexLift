@@ -69,7 +69,7 @@ Representa la cuenta del atleta, credenciales y configuración del sistema.
 | `lastName` | `String` | No | — | Apellido. |
 | `phone` | `String?` | Sí | — | Teléfono de contacto opcional. |
 | `birthDate` | `DateTime?`| Sí | — | Fecha de nacimiento (anclada a mediodía UTC). |
-| `avatarUrl` | `String?` | Sí | — | URL de foto de perfil (Cloudinary / Catbox). |
+| `avatarUrl` | `String?` | Sí | — | Referencia privada `cld:…` de la foto de perfil (o URL https anterior a la migración). |
 | `securityQuestion` | `String?` | Sí | — | Pregunta para recuperación de cuenta sin SMTP. |
 | `securityAnswerHash`| `String?`| Sí | — | Hash bcrypt de la respuesta de seguridad normalizada. |
 | `isActive` | `Boolean` | No | `true` | Estado activo de la cuenta. |
@@ -212,7 +212,7 @@ Registro diario de peso, bioimpedancia, fotografías y hábitos de adherencia.
 | `id` | `String` | No | `cuid()` | Clave primaria CUID. |
 | `date` | `DateTime` | No | `now()` | Fecha del registro. |
 | `weight` | `Float?` | Sí | — | Peso corporal en kg. |
-| `photoUrl` | `String?` | Sí | — | Enlace a Cloudinary de la fotografía de progreso. |
+| `photoUrl` | `String?` | Sí | — | Referencia privada `cld:…` de la foto de progreso (o URL https anterior a la migración). |
 | `bmi` | `Float?` | Sí | — | Índice de masa corporal. |
 | `bodyFat` | `Float?` | Sí | — | Porcentaje de grasa corporal. |
 | `muscleMass` | `Float?` | Sí | — | Masa muscular en kg. |

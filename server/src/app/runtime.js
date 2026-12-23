@@ -28,7 +28,7 @@ export function createRuntime({ prisma, config, providers }) {
     const ai = createAiService({ ...common, chooseExercisesForDay: providers.chooseExercisesForDay });
     const training = createTrainingService(common);
     const webSessions = createWebSessions(config);
-    const coach = createCoachService({ prisma, provider: providers.coachProvider });
+    const coach = createCoachService({ prisma, provider: providers.coachProvider, photoLink: photos.photoLink });
     let started = false, stopped = false, closing = false, startPromise;
     const owner = {};
     const intervals = [], active = new Set();

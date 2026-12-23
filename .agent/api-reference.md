@@ -142,10 +142,10 @@ Actualiza la pregunta y respuesta de seguridad (exige confirmar contraseña actu
 - **Respuesta (200 OK):** `{ "message": "Pregunta de seguridad actualizada", "token": "<NEW_JWT>" }`
 
 ### `POST /api/auth/avatar`
-Sube una foto de perfil en Base64 a Cloudinary/Catbox.
+Sube una foto de perfil en Base64 a Cloudinary (privada). Sin Cloudinary: `503 PHOTOS_NOT_CONFIGURED`.
 - **Auth:** Requerida.
 - **Body:** `{ "avatar": "data:image/jpeg;base64,..." }`
-- **Respuesta (200 OK):** `{ "avatarUrl": "https://res.cloudinary.com/..." }`
+- **Respuesta (200 OK):** `{ "avatarUrl": "/api/photos/avatar/<userId>?s=full&e=...&t=..." }`
 
 ---
 
@@ -410,7 +410,7 @@ Crea un registro de peso, métricas de báscula y foto de progreso.
   ```json
   {
     "weight": 78.4,
-    "photoBase64": "data:image/jpeg;base64,...",
+    "photo": "data:image/jpeg;base64,...",
     "bodyFat": 14.5,
     "muscleMass": 38.2,
     "bodyWater": 58.0,
@@ -424,7 +424,12 @@ Crea un registro de peso, métricas de báscula y foto de progreso.
   ```
 
 ### `GET /api/body/photos`
-Lista de fotos de progreso con URLs optimizadas de Cloudinary.
+Lista de fotos de progreso. `photo` y `photoThumb` son enlaces firmados que caducan en 10–20 minutos.
+
+### `GET /api/photos/:kind/:id`
+Entrega los bytes de una foto privada (`kind`: `body` o `avatar`).
+- **Auth:** firma en la URL (`s`, `e`, `t`); no usa cabecera de sesión.
+- **Errores:** `404` firma inválida, caducada o foto inexistente; `502` Cloudinary no respondió.
 
 ### `GET /api/body/checkin`
 Consulta los hábitos de adherencia de hoy.

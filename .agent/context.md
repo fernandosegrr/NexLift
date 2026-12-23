@@ -30,7 +30,7 @@ Base datos: PostgreSQL + Prisma ORM 6.19.3 (27 modelos, 7 migraciones versionada
 Shared TS:  @nexlift/shared (contratos y motor deportivo TS; compila a client/src/generated/ y server/src/generated/)
 Seguridad:  JWT (365 días con tokenVersion) + bcryptjs + Helmet + Rate Limiting + API-MATRIX auditada
 Push:       Web Push (VAPID) en segundo plano (descanso, re-enganche y creatina escalonada)
-Fotos:      Cloudinary (autenticado) con fallback a Catbox.moe; escáner de comidas con Sharp (quita EXIF/GPS)
+Fotos:      Cloudinary authenticated + enlaces firmados de corta duración (sin respaldo externo); escáner de comidas con Sharp (quita EXIF/GPS)
 IA:         OpenAI GPT-4o-mini (opcional, fallback determinista para dedup, rutina diaria, energía y foto)
 Reportes:   jsPDF 4.0 + html2canvas + jsPDF-AutoTable (PDFs de sesión y periodo)
 Deploy:     Dockerfile raíz (= Dockerfile.release, Node 24.22.1, arranque server/deploy/release-http.mjs sin DDL)
@@ -162,7 +162,7 @@ Guarda en `TrainingProfile` y genera la rutina activa `source: 'ai'`, navegando 
 **Ruta:** `/body`
 - **Métricas completas:** Peso corporal + 8 valores de báscula de bioimpedancia: Grasa %, Masa Muscular kg, Agua %, Grasa Visceral, Masa Ósea kg, Proteína %, BMR (kcal) e IMC (BMI).
 - **Compresión de imágenes en el cliente:** Las fotos se comprimen en un `<canvas>` HTML5 (máximo 1200px, 85% calidad JPEG) antes de enviarse en Base64.
-- **Almacenamiento de Fotos:** Sube a Cloudinary con transformaciones automáticas (miniatura y visualización optimizada); si falta Cloudinary, utiliza Catbox.moe con 3 reintentos.
+- **Almacenamiento de Fotos:** Cloudinary con `type: authenticated`; la base guarda una referencia `cld:` y el cliente recibe enlaces `/api/photos/...` firmados que caducan. Sin Cloudinary, la subida responde 503.
 - **Comparador Visual de Progreso:** Modal con `<Portal>` para fotos lado a lado o con deslizador, y visor fullscreen con zoom.
 - **Gráficos de Tendencia:** Evolución temporal de Peso, Grasa y Músculo con Recharts.
 - **Deltas inteligentes:** Comparativa automática contra la medición de hace ~30 días (coloreando verde la pérdida de grasa y la ganancia de músculo).
@@ -410,7 +410,8 @@ Todos los endpoints (salvo registro, login, recuperación, VAPID key y health) r
 
 ### Composición Corporal y Hábitos
 - `GET /api/body/logs` — Listado histórico de mediciones corporales.
-- `POST /api/body/log` — Registra peso, bioimpedancia y foto (Cloudinary/Catbox).
+- `POST /api/body/log` — Registra peso, bioimpedancia y foto (privada en Cloudinary).
+- `GET /api/photos/:kind/:id` — Entrega una foto privada con un enlace firmado de corta duración.
 - `GET /api/body/photos` — Galería cronológica de fotos de progreso.
 - `GET /api/body/latest` — Último peso registrado para cálculo de estándares de fuerza.
 - `GET /api/body/checkin` — Consulta el estado de los hábitos diarios (creatina, déficit, cero calorías líquidas) de hoy.

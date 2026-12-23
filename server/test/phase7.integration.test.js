@@ -293,11 +293,11 @@ test('7 SQL/HTTP: rest reminders, rest days, suggestion telemetry and correction
     await request('/api/workouts/fix-weights', { exerciseName: 'Press', oldWeight: 80, newWeight: 82.5 }, { method: 'PUT', status: 200 }); await compareState();
 });
 test('7 SQL/HTTP: body log composition, habits and partial external photo failure preserve measurements', async () => {
-    const photo = 'data:image/png;base64,iVBORw0KGgoAAAAN'; // image signature; fake transport always fails
+    const photo = 'data:image/png;base64,iVBORw0KGgoAAAAN'; // image signature; Cloudinary is not configured here
     const result = await request('/api/body/log', { weight: 80, bodyFat: 20, creatineTaken: true, zeroLiquidCalories: false, photo }, { status: 201 });
     result.forEach(r => assert.equal(r.body.photoFailed, true));
-    await request('/api/body/log', { photo }, { status: 502 });
-    for (const peer of peers) { assert.equal(peer.providerFailures.length, 6); assert.equal(await peer.db.raw.bodyLog.count({ where: { userId: 'A' } }), 2); }
+    await request('/api/body/log', { photo }, { status: 503 });
+    for (const peer of peers) { assert.equal(peer.providerFailures.length, 0); /* no other host is ever called */ assert.equal(await peer.db.raw.bodyLog.count({ where: { userId: 'A' } }), 2); }
     await compareState();
 });
 test('7 SQL/HTTP: corrected test push route uses configured provider and JSON payload', async () => {

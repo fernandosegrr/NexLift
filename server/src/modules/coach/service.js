@@ -8,7 +8,7 @@ export const coachHash = value => createHash('sha256').update(JSON.stringify(val
 const iso = date => date instanceof Date ? date.toISOString() : date;
 const resultFingerprint = set => coachHash([set.id, set.workoutLogId, set.setNumber, set.weight, set.reps, set.rpe, set.completed, set.weightRight, set.repsRight]);
 const referenceFingerprint = session => coachHash([iso(session.date), [...session.sets].sort((a, b) => a.id.localeCompare(b.id)).map(s => [s.id, s.weight, s.reps, s.rpe, s.completed, s.weightRight, s.repsRight])]);
-export function createCoachService({ prisma, provider, now = () => new Date(), timeoutMs }) {
+export function createCoachService({ prisma, provider, photoLink, now = () => new Date(), timeoutMs }) {
     const assistant = createCoachAssistant({ provider, timeoutMs });
     const ownsExercise = async (tx, userId, exerciseId) => { const e = await tx.exercise.findFirst({ where: { id: id(exerciseId), userId } }); if (!e) throw new CoachError('Ejercicio no disponible.', 404); return e; };
     const serial = work => prisma.$transaction(work, { isolationLevel: 'Serializable', timeout: 30000 });
@@ -46,7 +46,12 @@ export function createCoachService({ prisma, provider, now = () => new Date(), t
             await ownsExercise(prisma, userId, exerciseId); const input = await snapshot(userId, 90), report = buildCoachReport(input);
             return recommendCoachLoading(exerciseId, input, report.recovery, sets);
         },
-        async report(userId, days) { return buildCoachReport(await snapshot(userId, days)); },
+        async report(userId, days) {
+            const input = await snapshot(userId, days);
+            // Private photos are stored as references; the page needs a signed link.
+            if (photoLink) input.body = input.body.map(b => ({ ...b, photoUrl: photoLink(userId, 'body', b.id, b.photoUrl) }));
+            return buildCoachReport(input);
+        },
         async ask(userId, body) {
             object(body, ['message', 'exerciseId', 'days', 'useProvider']);
             if (typeof body.message !== 'string' || !body.message.trim() || body.message.length > 1200) throw new CoachError('Escribe una pregunta de 1 a 1200 caracteres.');

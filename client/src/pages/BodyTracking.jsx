@@ -11,6 +11,7 @@ import { Portal } from '../components/ui/Portal';
 import { mexicoCityDateStr } from '../utils/dates';
 import { clearHomeCache } from '../utils/homeCache';
 import { cloudinaryThumb, cloudinaryDisplay } from '../utils/cloudinary';
+import { refreshExpiredPhoto } from '../utils/signedPhotos';
 
 const MAX_PHOTO_BYTES = 12 * 1024 * 1024; // 12 MB pre-compresión
 
@@ -150,6 +151,8 @@ export default function BodyTracking() {
     const [showAdvanced, setShowAdvanced] = useState(false);
     const [showPhotoModal, setShowPhotoModal] = useState(false);
     const [selectedPhoto, setSelectedPhoto] = useState(null);
+    // La lista más reciente trae el enlace vigente de la foto abierta.
+    const shownPhoto = photos.find(p => p.id === selectedPhoto?.id) || selectedPhoto;
     const [modalPhotoError, setModalPhotoError] = useState(false);
     const [activeChart, setActiveChart] = useState('weight'); // 'weight' | 'bodyFat' | 'muscleMass'
 
@@ -300,7 +303,8 @@ export default function BodyTracking() {
                 });
 
                 if (result.photoFailed) {
-                    toast.error('Datos guardados, pero la foto no se pudo subir. Intenta de nuevo.');
+                    toast.error(result.photoError ? `Datos guardados sin la foto. ${result.photoError}.`
+                        : 'Datos guardados, pero la foto no se pudo subir. Intenta de nuevo.');
                 } else {
                     toast.success('¡Datos guardados!');
                 }
@@ -881,20 +885,23 @@ export default function BodyTracking() {
                     <div className="grid grid-cols-3 gap-2">
                         {photos.map((photo, idx) => (
                             <button
-                                key={photo.id}
+                                // Un enlace nuevo monta una casilla nueva, sin el error del anterior.
+                                key={`${photo.id} ${photo.photo}`}
                                 type="button"
                                 onClick={() => { setSelectedPhoto(photo); setModalPhotoError(false); setShowPhotoModal(true); }}
                                 className="relative aspect-square rounded-lg overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] transition-colors bg-[var(--bg-dark)]"
                             >
                                 <img
-                                    src={cloudinaryThumb(photo.photo, { width: 360, height: 360 })}
+                                    src={photo.photoThumb || cloudinaryThumb(photo.photo, { width: 360, height: 360 })}
                                     alt={`Progreso ${formatLocalDate(photo.date, { day: 'numeric', month: 'short', year: 'numeric' })}`}
                                     className="w-full h-full object-cover"
                                     // Miniatura Cloudinary (~tens of KB), no el full-res (puede ser 3MB+)
                                     loading={idx < 6 ? 'eager' : 'lazy'}
                                     decoding="async"
                                     onError={(e) => {
-                                        // Reintento con URL original por si el transform fallara
+                                        // Un enlace privado caducado se renueva; si no, se reintenta con la URL
+                                        // original por si el transform fallara.
+                                        refreshExpiredPhoto(photo.photo, () => photoQuery.refetch());
                                         const full = photo.photo;
                                         if (e.currentTarget.dataset.retried !== '1' && full && e.currentTarget.src !== full) {
                                             e.currentTarget.dataset.retried = '1';
@@ -940,13 +947,19 @@ export default function BodyTracking() {
                                 </p>
                             ) : (
                                 <img
-                                    src={cloudinaryDisplay(selectedPhoto.photo)}
+                                    key={shownPhoto.photo}
+                                    src={cloudinaryDisplay(shownPhoto.photo)}
                                     alt="Progreso"
                                     className="w-full rounded-xl max-h-[70vh] object-contain bg-black/40"
                                     onError={(e) => {
-                                        if (e.currentTarget.dataset.retried !== '1' && selectedPhoto.photo) {
+                                        // Enlace caducado: con uno nuevo la imagen se vuelve a montar.
+                                        if (refreshExpiredPhoto(shownPhoto.photo, async () => {
+                                            const { data } = await photoQuery.refetch();
+                                            if (data?.find(p => p.id === shownPhoto.id)?.photo === shownPhoto.photo) setModalPhotoError(true);
+                                        })) return;
+                                        if (e.currentTarget.dataset.retried !== '1' && shownPhoto.photo) {
                                             e.currentTarget.dataset.retried = '1';
-                                            e.currentTarget.src = selectedPhoto.photo;
+                                            e.currentTarget.src = shownPhoto.photo;
                                             return;
                                         }
                                         setModalPhotoError(true);

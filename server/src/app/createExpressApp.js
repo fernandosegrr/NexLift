@@ -43,7 +43,10 @@ export function createExpressApp({ runtime, schemaCheck }) {
         try {
             const input = { body: req.body ?? {}, query: req.query, params: req.params, headers: req.headers,
                 ip: req.ip, path: route.path, requestId: req.requestId, method: req.method };
-            const send = result => { res.set(result.headers).status(result.status).json(result.body); };
+            const send = result => {
+                res.set(result.headers).status(result.status);
+                if (Buffer.isBuffer(result.body)) res.send(result.body); else res.json(result.body);
+            };
             for (const guard of route.guards) {
                 if (guard.kind === 'auth') {
                     const session = runtime.services.webSessions.resolve(input);

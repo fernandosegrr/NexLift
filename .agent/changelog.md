@@ -3,6 +3,13 @@
 > Historial completo de versiones, movido desde `context.md` (8 Jul 2026) para mantener el contexto principal en un tamaño legible de una sola pasada.
 > Las reglas vivas del proyecto están en `.agent/context.md` — este archivo es solo historia.
 
+### Sin publicar — fotos privadas
+**FIX — Las fotos corporales dejan de tener URL pública.**
+- Subida `authenticated` y entrega con enlaces firmados de corta duración (`GET /api/photos/:kind/:id`).
+- Se quita el respaldo a Catbox; sin Cloudinary la subida responde 503.
+- `server/deploy/migrate-photos.mjs` migra las fotos existentes (simula por defecto). Las copias que ya estén en Catbox siguen siendo públicas.
+- La referencia documentaba `photoBase64` en `POST /api/body/log`; el código lee `photo`.
+
 ### Sin publicar — guardado sin señal
 **FIX — Lo guardado sin conexión llega al servidor, una sola vez y con su fecha.**
 - Antes el reintento solo consultaba y dejaba el registro bloqueado.
