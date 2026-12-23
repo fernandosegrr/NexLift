@@ -148,11 +148,11 @@ test('5.3 internal intra explanations identify all branches and abstention witho
     assert.equal(tiny.explanation.fallbackStep, true); assert.deepEqual(tiny.recommendation, old.suggestNextSetFromToday([{ weight: .5, reps: 12, rir: 0 }]));
 });
 test('5.3 actual Workout history preparation preserves CDMX exclusion, fallback, previous best, goals and deload', async () => {
-    const make = async (file, api) => {
-        const estimate1RM = await sourceFunction(file, 'estimate1RM', { effectiveSet: api.effectiveWorkoutSet });
+    const make = async (file, api, formFile = file) => {
+        const estimate1RM = await sourceFunction(formFile, 'estimate1RM', { effectiveSet: api.effectiveWorkoutSet });
         return sourceFunction(file, 'deriveHistoryDerived', { ...api, effectiveSet: api.effectiveWorkoutSet, roundWeight: api.roundWorkoutWeight, estimate1RM, mexicoCityDateStr: server.mexicoCityDateStr });
     };
-    const current = await make('client/src/pages/Workout.jsx', client), previous = await make('scripts/fixtures/phase53/Workout.reference.txt', old);
+    const current = await make('client/src/features/workouts/history.js', client, 'client/src/features/workouts/form.js'), previous = await make('scripts/fixtures/phase53/Workout.reference.txt', old);
     const input = [{ date: new Date().toISOString(), sets: [set(60, 8)] }, { date: '2020-01-01T18:00:00Z', sets: [set(80, 12)] }];
     for (const phase of [null, 'deload', 'intensification', 'accumulation']) for (const history of [[], input, input.slice(0, 1), [...input].reverse()]) assert.deepEqual(current(history, '8-12', 'Pecho', phase, 'Press'), previous(history, '8-12', 'Pecho', phase, 'Press'));
 });
@@ -172,7 +172,9 @@ test('5.3 no active duplicate Smart bodies; plateau, CDMX, effort, Workout and r
     const workoutSource = await readFile(path.join(root, 'client/src/pages/Workout.jsx'), 'utf8');
     const receivedWorkout = await readFile(path.join(root, 'scripts/fixtures/phase53/Workout.reference.txt'), 'utf8');
     const workoutFunctions = text => { const ast = ts.createSourceFile('Workout.jsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JSX); return new Map(ast.statements.filter(ts.isFunctionDeclaration).map(n => [n.name.text, n.getText(ast).replaceAll('\r\n', '\n')])); };
-    const liveWorkoutFunctions = workoutFunctions(workoutSource), frozenWorkoutFunctions = workoutFunctions(receivedWorkout);
+    // Phase 4 split the screen: the received bodies now live in these modules.
+    const workoutModules = await Promise.all(['form.js', 'history.js', 'useWorkoutPersistence.js', 'useGoals.js'].map(name => readFile(path.join(root, 'client/src/features/workouts', name), 'utf8')));
+    const liveWorkoutFunctions = workoutFunctions(workoutModules.join('\n').replace(/^export function /gm, 'function ')), frozenWorkoutFunctions = workoutFunctions(receivedWorkout);
     for (const name of ['estimate1RM', 'deriveHistoryDerived', 'sessionVolumeFromSets', 'findTodayLog', 'useWorkoutPersistence', 'useGoalChip']) assert.equal(liveWorkoutFunctions.get(name), frozenWorkoutFunctions.get(name), name);
     assert.match(workoutSource, /import SetCard from '..\/features\/workouts\/SetCard'/);
     assert.match(workoutSource, /import \{ useRestTimer \} from '..\/features\/workouts\/useRestTimer'/);
