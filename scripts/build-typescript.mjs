@@ -11,6 +11,7 @@ const mode = process.argv[2] || 'all';
 assert(['all', 'client', 'server', 'check'].includes(mode));
 const require = createRequire(new URL('../client/package.json', import.meta.url));
 const { build } = await import(pathToFileURL(require.resolve('vite')).href);
+const toLf = text => text?.replaceAll('\r\n', '\n');
 function compile(project) {
     const result = spawnSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', project],
         { cwd: root, windowsHide: true, encoding: 'utf8' });
@@ -71,11 +72,13 @@ for (const [target, entry, output] of entries.filter(([target]) => mode === 'all
     const code = chunks[0].code.replace(/sourceMappingURL=data:application\/json[^,]*;base64,([^\s]+)/, (_, encoded) => {
         const map = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'));
         map.file = path.basename(output);
+        // A CRLF checkout (core.autocrlf) must produce the same artifact as an LF one.
+        map.sourcesContent = map.sourcesContent?.map(toLf);
         map.sources = map.sources.map(source => path.relative(path.dirname(file), path.resolve(root, 'dist', source)).replaceAll('\\', '/'));
         return 'sourceMappingURL=data:application/json;base64,' + Buffer.from(JSON.stringify(map)).toString('base64');
     });
-    const content = '// GENERATED from TypeScript by npm run build:typed; do not edit.\n' + code;
-    if (mode === 'check') assert.equal(await readFile(file, 'utf8'), content, `${output} is stale; run npm run build:typed`);
+    const content = toLf('// GENERATED from TypeScript by npm run build:typed; do not edit.\n' + code);
+    if (mode === 'check') assert.equal(toLf(await readFile(file, 'utf8')), content, `${output} is stale; run npm run build:typed`);
     else pendingWrites.push({ file, content });
     console.log(`${mode === 'check' ? 'Verified' : 'Generated'} ${output} (${chunks[0].imports.length} declared runtime ports)`);
 }
