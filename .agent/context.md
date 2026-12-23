@@ -304,7 +304,7 @@ El sistema soporta dos tipos de notificaciones autónomas:
 - **Aviso contextual:** Si fue la última serie del ejercicio, el texto anuncia el nombre del ejercicio siguiente en la rutina.
 
 ### 2. Recordatorios Escalonados de Creatina (3 Etapas)
-Evaluados cada 10 minutos por `checkCreatineReminders()` en `server/src/index.js` usando `evaluateCreatineReminderStage` de `logic.js`:
+Evaluados cada 10 minutos por `checkCreatineReminders()` en `server/src/modules/notifications/service.js` usando `evaluateCreatineReminderStage` de `logic.js`:
 - **Etapa 1 (Hora programada por el usuario, default 16:00 CDMX):**
   *"⚡ Hora de tu creatina (5g). Márcala en NexLift."*
 - **Etapa 2 (+3 horas después, si aún no se ha marcado):**
@@ -317,7 +317,7 @@ Evaluados cada 10 minutos por `checkCreatineReminders()` en `server/src/index.js
 
 ## 📊 Modelo de Datos (Prisma / PostgreSQL)
 
-Fuente única de verdad: `server/prisma/schema.prisma`. Sincronización obligatoria con `npx prisma db push` (nunca `prisma migrate`, ver Gotcha #2).
+Fuente única de verdad: `server/prisma/schema.prisma` (27 modelos; la tabla resume los de entrenamiento, y los de Coach, Diario y Catálogo están en [database-schema.md](database-schema.md)). **Nunca `prisma db push`:** los cambios de esquema son migraciones SQL versionadas (ver Gotcha #2).
 
 | Modelo | Descripción y Propósito | Detalles No Obvios |
 |--------|-------------------------|-------------------|
@@ -325,7 +325,7 @@ Fuente única de verdad: `server/prisma/schema.prisma`. Sincronización obligato
 | `Routine` | Rutina de entrenamiento | `source`: `'manual'` o `'ai'`; `adaptiveDeloadUntil` y `lastAdaptiveCheckAt` para descarga adaptativa |
 | `RoutineBlock` | Bloque o mesociclo de periodización | `phase`: `'accumulation'`, `'intensification'`, `'deload'`, `'custom'`. El bloque activo es el que tiene el `startedAt` más reciente |
 | `RoutineDay` | Día estructurado dentro de una rutina | `weekday` (`Int?`, 0=Dom..6=Sáb): Única fuente para resolver "qué toca hoy" en manuales. `splitLabel` (ej. "Push") en días IA donde `dayName` es fecha ISO |
-| `Exercise` | Ejercicio asignado a un día de rutina | `targetReps` en string (`"8-12"`); `isUnilateral` booleano; `restSeconds` descanso; `onDelete: Cascade` hacia RoutineDay |
+| `Exercise` | Ejercicio asignado a un día de rutina | `targetReps` en string (`"8-12"`); `isUnilateral` booleano; `restSeconds` descanso; `onDelete: SetNull` desde RoutineDay (Fase 6): el ejercicio sobrevive y puede archivarse (`archivedAt`) |
 | `WorkoutLog` | Registro de una sesión de UN ejercicio en una fecha | Vinculado a `Exercise`. `onDelete: Restrict` en la lógica de negocio para no perder historial al editar rutinas |
 | `SetLog` | Serie individual registrada en un entrenamiento | **`rpe` almacena `10 - RIR`** (inversión intencional); `weightRight` y `repsRight` para unilateral |
 | `PersonalRecord` | Récord Personal histórico por ejercicio | `exerciseName` almacenado en minúsculas; recalculado automáticamente en cada edición o borrado de sesión |
@@ -340,7 +340,9 @@ Fuente única de verdad: `server/prisma/schema.prisma`. Sincronización obligato
 
 ---
 
-## 🔌 Catálogo de Endpoints de la API (`server/src/index.js`)
+## 🔌 Catálogo de Endpoints de la API (`server/src/modules/*/routes.js`)
+
+Resumen; la matriz verificada y completa es [API-MATRIX.md](../server/audit/security/API-MATRIX.md).
 
 Todos los endpoints (salvo registro, login, recuperación, VAPID key y health) requieren cabecera `Authorization: Bearer <token>`.
 
@@ -441,9 +443,10 @@ PostgreSQL almacena fechas en UTC. La lógica de negocio corre en CDMX (`America
 - **NUNCA** uses `new Date().toISOString().split('T')[0]` ni `date.getDay()` para agrupar por día o decidir qué día toca hoy.
 - **SIEMPRE** usa `mexicoCityDateStr(date)` y `mexicoCityDayBounds(date)` de `server/src/logic.js` en backend y `client/src/utils/dates.js` en frontend.
 
-### 2. Base de Datos: Solo `prisma db push`
-- **NUNCA** ejecutes `npx prisma migrate dev` ni `migrate deploy`. No existe historial de migraciones (`prisma/migrations`). Ejecutar `migrate` provocará "drift detected" y Prisma ofrecerá **borrar toda la base de datos**.
-- Aplica cambios de esquema con `npx prisma db push`. En Windows, si el servidor está corriendo con `node --watch`, ejecuta `npx prisma generate` con el servidor apagado para evitar el bloqueo del archivo `.dll` del query engine.
+### 2. Base de Datos: migraciones versionadas, prohibido `db push`
+- Hay 7 migraciones en `server/prisma/migrations/`. **NUNCA** ejecutes `prisma db push`, `migrate dev`, `migrate reset`, `migrate resolve` ni `migrate deploy` contra una base persistente (producción o staging): se pueden perder datos.
+- Producción solo se modifica con los planes revisados de `server/deploy/` y el [runbook v4](../docs/RELEASE-V4-RUNBOOK.md). Los ensayos usan los runners `server/test/run-*-integration.mjs`, que crean su propio PostgreSQL desechable.
+- Para regenerar el cliente Prisma usa `npm run db:generate` (no lee `.env`).
 
 ### 3. Modales y Overlays: Siempre dentro de `<Portal>`
 Cualquier modal, menú emergente o visor de fotos con `fixed inset-0` **DEBE** envolverse en `<Portal>` (`client/src/components/ui/Portal.jsx`).
@@ -455,10 +458,10 @@ Cualquier modal, menú emergente o visor de fotos con `fixed inset-0` **DEBE** e
 - Al leer: `rir = 10 - rpe`.
 - El endpoint de Atajos de iOS (`/api/shortcuts/log-set`) recibe el RIR crudo (0 a 4) y lo convierte mediante `convertShortcutRir(rawRir)` antes de guardar en Prisma. Si olvidas esta conversión, el RIR queda invertido y no se selecciona ningún botón en la UI.
 
-### 5. Paridad Estricta Cliente / Servidor
-El proyecto no comparte un paquete `shared/` para mantener el backend autocontenido.
-- Las funciones matemáticas (`computeWorkoutSuggestion`, `suggestNextSetFromToday`, `adjustRepRangeForPhase`, `findRoutineDayForWeekday`, `scheduledRestWeekdays`) existen de forma deliberada en `client/src/utils/` y `server/src/logic.js`.
-- La paridad está blindada mediante tests automáticos cruzados (`smartLoading.parity.test.js` y `routineDays.parity.test.js`). Si modificas una lógica en el cliente o servidor, **debes actualizar ambas copias y correr los tests**.
+### 5. Código compartido (`packages/shared`) y paridad
+`packages/shared/` (`@nexlift/shared`) **sí existe**: contiene los contratos y el motor deportivo en TypeScript, y se compila a `client/src/generated/` y `server/src/generated/`.
+- `computeWorkoutSuggestion`, `suggestNextSetFromToday`, `adjustRepRangeForPhase`, plateau, Epley y las fechas CDMX se cambian **solo** en `packages/shared/src/`; después se regenera y se corre `npm run check:generated`. Nunca edites `generated/` a mano.
+- Solo el resolver de días de rutina (`findRoutineDayForWeekday`, `scheduledRestWeekdays`) sigue duplicado en `client/src/utils/routineDays.js` y `server/src/logic.js`; si tocas uno, toca ambos (`routineDays.parity.test.js`).
 
 ### 6. Resolución de "Qué Toca Hoy" en Rutinas Manuales
 - `RoutineDay.weekday` (`Int?`, 0=Domingo..6=Sábado) es la **única** fuente de verdad para asignar días en rutinas manuales.
@@ -474,7 +477,7 @@ El proyecto no comparte un paquete `shared/` para mantener el backend autoconten
 ### 8. Registro Offline y Reconciliación Anti-Duplicados
 - Si la conexión falla en el gimnasio, `safeFetch` detecta el error de red (`err.isNetworkError = true`) y encola la operación en `localStorage` (`nexlift_offline_queue`).
 - Para evitar llamadas recursivas infinitas (`RangeError: Maximum call stack size exceeded`), `getQueue()` **nunca** debe notificar a los suscriptores al podar registros viejos; solo las mutaciones explícitas (`enqueueWrite`, `removeFromQueue`) notifican a la UI.
-- Al reconectarse, la cola consulta `GET /api/workouts/today-log?exerciseId=X` usando los bounds CDMX del servidor. Si el log ya se había creado en el backend (porque el POST original llegó pero se perdió la respuesta), la cola convierte la operación a `PUT /api/workouts/:logId` para no duplicar la sesión del día.
+- Estado en `19cfc6e` (`client/src/services/offlineSync.js`): el reintento **solo consulta**. Nunca reenvía el POST/PUT: deja el elemento en `blocked`/`conflict` para revisión.
 
 ### 9. Preservación del Historial de Ejercicios (Papelera del Sistema)
 - `WorkoutLog` está vinculado a `Exercise` con `onDelete: Restrict` en la lógica de negocio.

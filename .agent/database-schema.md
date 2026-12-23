@@ -5,8 +5,8 @@ Actualización v4.2.2 (`19cfc6e`, 22 Diciembre 2026): **`server/prisma/schema.pr
 > Especificación exhaustiva de entidades, tipos de datos, relaciones, índices y reglas de integridad referencial.
 > **Versión:** 3.0.0 | **Esquema:** `server/prisma/schema.prisma`
 
-> Este diccionario v3 es histórico y parcial. El schema real contiene 17 modelos;
-> el inventario completo está en [INVENTORY.md](../server/audit/postgresql/INVENTORY.md).
+> Este diccionario v3 es histórico y parcial. El schema real contiene 27 modelos;
+> el inventario de las 17 entidades originales está en [INVENTORY.md](../server/audit/postgresql/INVENTORY.md).
 > La tabla de comprobantes vive en SQL separado
 > `nexlift_operations."IdempotencyRecord"`, no en el DMMF de Prisma. Ver
 > [3.1](../server/audit/operations/PHASE-3.1.md). Baseline **PROVISIONAL**.
@@ -27,7 +27,7 @@ erDiagram
     User ||--o{ PushSubscription : "posee"
     User ||--o{ PendingReminder : "recibe"
     User ||--o{ SuggestionLog : "recibe"
-    User ||--o{ TrainingProfile : "configura"
+    User ||--o| TrainingProfile : "configura"
     User ||--o{ CardioSession : "registra"
     User ||--o{ CoachCheckIn : "registra"
     User ||--o{ CoachExerciseConfig : "configura"
@@ -309,4 +309,4 @@ Configuración 1:1 por usuario para alimentar la generación de la rutina diaria
 - **`DiaryMealTemplate`**: comidas/recetas guardadas (`name`, `kind`, `servings`, `items Json`).
 - **`DiaryEntryReceipt`**: comprobante de idempotencia del Diario (`id`, `userId`, `hash`).
 
-> Los otros 4 modelos del total de **27** en `schema.prisma` (`CardioSession`, `CardioSegment`, `WorkoutLog`/`SetLog` con snapshots y ownership directo de Fase 6) ya están documentados en `server/prisma/schema.prisma` y [PHASE-6-COMPLETE.md](../server/audit/database/PHASE-6-COMPLETE.md).
+> Los otros 4 modelos del total de **27** (`RestLog`, `PushSubscription`, `CardioSession`, `CardioSegment`) no tienen sección propia aquí: ver `server/prisma/schema.prisma`. Los snapshots y el ownership directo que la Fase 6 añadió a `WorkoutLog` y `Exercise` están en [PHASE-6-COMPLETE.md](../server/audit/database/PHASE-6-COMPLETE.md).

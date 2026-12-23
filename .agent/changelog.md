@@ -3,6 +3,16 @@
 > Historial completo de versiones, movido desde `context.md` (8 Jul 2026) para mantener el contexto principal en un tamaño legible de una sola pasada.
 > Las reglas vivas del proyecto están en `.agent/context.md` — este archivo es solo historia.
 
+### Auditoría (22 Diciembre 2026) — documentación alineada con el código
+Contradicciones encontradas entre la documentación y el código de `19cfc6e`; en todas manda el código:
+- `context.md` ordenaba `prisma db push` y decía que no había migraciones ni `packages/shared`. Hay 7 migraciones y `@nexlift/shared`.
+- `database-schema.md` hablaba de 17 modelos; hay 27.
+- `CLAUDE.md` decía que el release arranca "sin DDL": `release-http.mjs` aplica la migración del catálogo si falta.
+- `CLAUDE.md` listaba `DATABASE_URL` como variable de producción; el release usa `NEXLIFT_RELEASE_DATABASE_URL` y otras obligatorias.
+- `CLAUDE.md` decía que Smart Loading se duplica en cliente y servidor; vive una vez en `packages/shared`.
+- `context.md` describía un reintento offline que convierte a `PUT`; el código solo consultaba y bloqueaba.
+- `context.md` decía que las fotos son "autenticadas"; `photos.js` las subía públicas (se corrige en la fase de fotos).
+
 ### v4.2.2 (7 Diciembre 2026) - **Current**
 **FEAT/FIX (`19cfc6e`) — Auditoría integral de Diario, recomendaciones de entrenamiento, constancia 365 días y estadísticas.**
 

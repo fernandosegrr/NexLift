@@ -10,7 +10,7 @@
 ## Reglas globales (leer ANTES de tocar código)
 
 1. **Lee primero** `CLAUDE.md` y `.agent/context.md` completos. Los gotchas ahí no son sugerencias — cada uno costó un bug real en producción.
-2. **Prisma: SOLO `npx prisma db push`**, nunca `migrate` (no hay historial de migraciones; `migrate dev` ofrece resetear TODO el schema = pérdida total de datos). Si el server corre en Windows, `npx prisma generate` aparte.
+2. ~~Prisma: solo `db push`~~ **OBSOLETO Y PELIGROSO:** hoy hay migraciones versionadas; está prohibido `prisma db push`/`migrate reset` sobre bases persistentes (ver [context.md](context.md), Gotcha #2).
 3. **Fechas en el backend:** cualquier cálculo de "qué día es" pasa por los helpers CDMX de `server/src/index.js` (`mexicoCityDateStr`, `mexicoCityDayBounds`, `mexicoCityHour`, `dayOfWeekFromDateStr`). Nunca `new Date()` / `.toISOString()` / `.getDay()` directo para agrupar por día.
 4. **Lógica duplicada cliente/servidor a propósito** (no hay `shared/`): plateau, Epley, `adjustRepRangeForPhase`, Smart Loading. Si tocas una copia, toca la otra.
 5. **Modales:** todo overlay `fixed inset-0` va envuelto en `<Portal>` (`client/src/components/ui/Portal.jsx`).
