@@ -28,9 +28,9 @@ const diaryMigration = '202611300001_diary';
 const diaryQuickMigration = '202611300002_diary_activity_quick';
 const diarySchema = await readFile(path.join(source, 'server/prisma/schema.prisma'), 'utf8');
 const coachSchema = diarySchema
-    .replace(/^  diary(?:Days|Preferences|Receipts|MealTemplates)[^\r\n]*\r?\n/gm, '')
+    .replace(/^ {2}diary(?:Days|Preferences|Receipts|MealTemplates)[^\r\n]*\r?\n/gm, '')
     .replace(/\r?\nmodel Diary(?:Day|Entry|Preferences|EntryReceipt|MealTemplate) \{[\s\S]*?\r?\n\}\r?\n/g, '')
-    .replace(/^  durationMin Float\?\r?\n/m, '');
+    .replace(/^ {2}durationMin Float\?\r?\n/m, '');
 // Test the immutable v4 schema first, then the additive Coach expansion with its real client.
 const currentSchema = await readFile(path.join(source, 'scripts/fixtures/coach/v4-schema.prisma'));
 const legacySchema = await readFile(path.join(source, 'scripts/fixtures/phase6/legacy-schema.prisma'));
