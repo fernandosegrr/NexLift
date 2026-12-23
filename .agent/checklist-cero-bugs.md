@@ -2,14 +2,20 @@
 
 Correr **antes de merge a `main`** si tocaste workouts, fechas, RIR, offline, smart loading, rutinas, creatina o Atajo.
 
-## Automatizado (obligatorio — 180 tests)
+## Automatizado (obligatorio — 383 tests ejecutados)
 
 ```bash
-cd client && npm test   # 76 tests en Vitest
-cd server && npm test   # 104 tests en Node test runner
+npm run test:client     # 254 tests en Vitest (18 archivos)
+npm run test:server     # 107 tests en Node test runner (23 suites)
+# Suites extra de Diario (22 tests) aún no incluidas en server/package.json "test":
+node --test server/src/modules/diary/energyEngine.test.js server/src/modules/diary/phase3.test.js server/src/modules/diary/photoAnalysis.test.js server/src/modules/diary/catalog/catalog.test.js
+
+npm run check:generated # 16 artefactos generados desde @nexlift/shared
+npm run typecheck       # @nexlift/shared, client y nexlift-server
+npm run check           # Nota: actualmente falla por falta de @zxing/browser@0.2.0 en client/package-lock.json
 ```
 
-Ambos en verde (180/180). Si tocaste `smartLoading` o `logic`: la paridad cliente/servidor va en los tests cruzados (`smartLoading.parity.test.js` y `routineDays.parity.test.js`).
+Si tocaste `smartLoading`, `hypertrophyLoading` o `logic`: verifica paridad cliente/servidor (`smartLoading.parity.test.js`, `hypertrophyLoading.test.js`, `routineDays.parity.test.js`) y regenera artefactos desde `@nexlift/shared`.
 
 ## Smoke manual gym (~5–10 min)
 
@@ -41,11 +47,14 @@ Ambos en verde (180/180). Si tocaste `smartLoading` o `logic`: la paridad client
 | 9 | **Weekday 0 (Domingo):** Comprobar siempre `weekday != null`, nunca truthiness (`if (day.weekday)`). | En JS `0` es falsey; evaluarlo por verdad descarta el Domingo en silencio. |
 | 10 | **Creatina en 3 Etapas:** `evaluateCreatineReminderStage` evalúa base, +3h y 23:00; si `creatineTaken === true`, se anula. | Garantiza adherencia diaria sin spammear una vez tomada la dosis. |
 | 11 | **Endpoints Agrupados:** `stats/home` y `stats/progress-page` deben preservar todas sus propiedades en la respuesta. | El frontend depende de estos objetos para pintar en un solo roundtrip. |
-| 12 | **v4: SQL versionado y baseline PROVISIONAL.** Prohibido db push/reset; preflight y ensayo desechable, migración separada del HTTP. | El procedimiento v3 está retirado; ninguna migración persistente está autorizada. Ver docs/RELEASE-V4-RUNBOOK.md. |
+| 12 | **v4: SQL versionado y migraciones controladas.** Prohibido `db push`/reset sobre bases persistentes; preflight y ensayo desechable, migración separada del HTTP. | El procedimiento v3 está retirado; ver `docs/RELEASE-V4-RUNBOOK.md`. |
+| 13 | **Diario y Catálogo MX:** valores nutricionales nulos (`null`) ≠ `0`; `100 ml` solo con densidad verificable; `CardioSession` con `activity: 'strength_burn'` se excluye del conteo de sesiones en tendencias; comida por defecto en horario CDMX. | Evita inventar calorías, doble conteo de gasto y desfases en iOS PWA. |
+| 14 | **Liquid Glass / iOS PWA:** `.app-shell` usa `position: fixed; inset: 0` + `100lvh` en `standalone`; el calendario sticky del Diario no debe llevar doble `safe-area-inset-top`. | Evita la franja negra inferior en iOS y saltos de scroll. |
+| 15 | **Artefactos `@nexlift/shared` sincronizados:** todo cambio en `packages/shared/src/` debe regenerar `client/src/generated/` y `server/src/generated/` y pasar `npm run check:generated`. | Mantiene una sola fuente de verdad para contratos y motor deportivo. |
 
 ## Protocolo ante Fallas
 
 1. **No mergear a `main` ni desplegar.**
 2. Crear un test de regresión automatizado que reproduzca el fallo en rojo **antes** de implementar el arreglo.
-3. Corregir y verificar que los 180 tests queden en verde.
+3. Corregir y verificar que los tests (`test:client`, `test:server`, suites de Diario), `check:generated` y `typecheck` queden en verde.
 4. Documentar la causa raíz y el fix en `.agent/changelog.md` y actualizar `.agent/context.md`.

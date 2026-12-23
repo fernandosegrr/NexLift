@@ -1,7 +1,8 @@
 # NexLift — Referencia Completa de la API REST
 
 > Especificación exhaustiva de endpoints, parámetros, cargas útiles (payloads), códigos de estado y reglas de validación.
-> **Versión:** 3.0.0 | **Base URL:** `http://localhost:3001` (Dev) / `/api` (Prod)
+> **Versión:** 4.2.2 (`19cfc6e`) | **Base URL:** `http://localhost:3001` (Dev) / `/api` (Prod)
+> La matriz verificada y exhaustiva de endpoints y seguridad vive en [`server/audit/security/API-MATRIX.md`](../server/audit/security/API-MATRIX.md).
 
 > Referencia histórica v3: sus ejemplos no sustituyen al código actual. Fase 4.1
 > no cambia contratos HTTP. El protocolo v1 actual está documentado en
@@ -537,3 +538,37 @@ Registra una caminata por distancia y tiempo (ej. `{ "distanceKm": 1, "durationM
 
 ### `DELETE /api/diary/:date/activity/cardio/:id?subtractSteps=true`
 Elimina una caminata registrada (`activity: 'caminata'`) y opcionalmente descuenta sus pasos estimados de `DiaryDay.steps`.
+
+### Otros endpoints del Diario y Catálogo MX (`server/src/modules/diary/routes.js`)
+- `GET /api/diary/foods`, `GET /api/diary/foods/:foodKey`, `GET /api/diary/catalog/meta`: búsqueda paginada y detalle del catálogo USDA FDC/MX (8,232 alimentos).
+- `GET /api/diary/:date/trends`: tendencias nutricionales y de actividad.
+- `PUT /api/diary/:date/activity/:type/:id`, `PUT /api/diary/:date/day`, `PUT /api/diary/:date/creatine`.
+- `POST /api/diary/:date/photo-analysis`, `POST /api/diary/:date/barcode` (Open Food Facts / etiqueta).
+- `GET / POST /api/diary/:date/templates`, `DELETE /api/diary/:date/templates/:id`.
+- `POST /api/diary/:date/meal`, `POST /api/diary/:date/entries`, `POST /api/diary/:date/copy-previous`.
+- `PUT /api/diary/:date/entries/:entryId`, `PUT /api/diary/:date/entries/:entryId/portion`, `DELETE /api/diary/:date/entries/:entryId`.
+
+---
+
+## 13. Ejercicios y Configuración de Carga (`/api/exercises`)
+
+> Definidos en `server/src/modules/exercises/routes.js` (autenticación requerida).
+
+- `GET /api/exercises` — Lista ejercicios del usuario.
+- `PUT /api/exercises/:id/muscle` — Actualiza grupo muscular del ejercicio.
+- `GET /api/exercises/load-configs` — Lista configuraciones de carga/incremento por aparato.
+- `PUT /api/exercises/:id/load-config` — Actualiza configuración de carga del ejercicio.
+
+---
+
+## 14. Coach (`/api/coach`, opt-in cuando `coachEnabled` está activo)
+
+> Definidos en `server/src/modules/coach/routes.js` (rate-limited por usuario e IP, `Cache-Control: private, no-store`).
+
+- `GET /api/coach/report?days=N` — Reporte consolidado del Coach.
+- `POST /api/coach/ask` — Consulta asistida del Coach.
+- `GET /api/coach/check-ins`, `PUT /api/coach/check-ins/:date`, `DELETE /api/coach/check-ins/:date`.
+- `GET / PUT / DELETE /api/coach/exercises/:id/config`.
+- `PUT /api/coach/measurements`, `DELETE /api/coach/measurements/:id`.
+- `GET /api/coach/suggestions`, `POST /api/coach/exercises/:id/suggestions`, `PUT /api/coach/suggestions/:id/feedback`.
+- `GET /api/coach/exercises/:id/results`, `POST /api/coach/exercises/:id/evaluate`.

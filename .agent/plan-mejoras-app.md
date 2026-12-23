@@ -1,8 +1,8 @@
 # Plan de mejoras de NexLift — para ejecutar con una IA
 
-> **Estado (17 Octubre 2026):** P0–P5 **completadas** (v2.5.0 → v2.6.2). Mejoras de producto y estabilidad v2.7.x–v2.9.x completadas. **v3.0.0 completada** (recordatorios escalonados de creatina, Daily Check-in de hábitos, endpoints agrupados de 1 solo round-trip `stats/home` y `stats/progress-page`, importación web de backups y 180 tests automatizados — ver `.agent/changelog.md`).
->
-> Este archivo queda como referencia histórica y metodológica de la evolución de las fases de ingeniería del proyecto.
+> **⚠️ ARCHIVO HISTÓRICO (v2.5 → v3.0.0, 17 Octubre 2026).** P0–P5 están completadas.
+> Sus "Reglas globales" de abajo **no aplican a v4.x**: hoy existe `@nexlift/shared` (con `npm run check:generated`), el backend es modular (`server/src/modules/`) y está prohibido `prisma db push` sobre bases persistentes.
+> Consulta [`.agent/context.md`](context.md), [`.agent/checklist-cero-bugs.md`](checklist-cero-bugs.md) y [`docs/RELEASE-V4-RUNBOOK.md`](../docs/RELEASE-V4-RUNBOOK.md).
 
 
 ---
@@ -10,7 +10,7 @@
 ## Reglas globales (leer ANTES de tocar código)
 
 1. **Lee primero** `CLAUDE.md` y `.agent/context.md` completos. Los gotchas ahí no son sugerencias — cada uno costó un bug real en producción.
-2. **Prisma: SOLO `npx prisma db push`**, nunca `migrate` (no hay historial de migraciones; `migrate dev` ofrece resetear TODO el schema = pérdida total de datos). Si el server corre en Windows, `npx prisma generate` aparte.
+2. ~~Prisma: solo `db push`~~ **OBSOLETO Y PELIGROSO:** hoy hay migraciones versionadas; está prohibido `prisma db push`/`migrate reset` sobre bases persistentes (ver [context.md](context.md), Gotcha #2).
 3. **Fechas en el backend:** cualquier cálculo de "qué día es" pasa por los helpers CDMX de `server/src/index.js` (`mexicoCityDateStr`, `mexicoCityDayBounds`, `mexicoCityHour`, `dayOfWeekFromDateStr`). Nunca `new Date()` / `.toISOString()` / `.getDay()` directo para agrupar por día.
 4. **Lógica duplicada cliente/servidor a propósito** (no hay `shared/`): plateau, Epley, `adjustRepRangeForPhase`, Smart Loading. Si tocas una copia, toca la otra.
 5. **Modales:** todo overlay `fixed inset-0` va envuelto en `<Portal>` (`client/src/components/ui/Portal.jsx`).

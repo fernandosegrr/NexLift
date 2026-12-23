@@ -6,18 +6,13 @@ contexto histórico; Express ESM, algoritmos compartidos y protocolo offline sig
 vigentes. La migración incremental solo admite ensayos desechables identificados.
 
 > Documento técnico de referencia sobre el diseño de software, topología de infraestructura, flujos de datos y garantías de resiliencia de NexLift.
-> **Estado de desarrollo:** v4, Fase 4.1 | **Fecha:** Octubre 2026
-> Procedimiento actual: [monorepo](../docs/MONOREPO.md) y [Fase 3.5](../server/audit/offline/PHASE-3.5.md).
-> Producción no se modifica; baseline y SQL de operaciones PROVISIONALES.
+> **Estado de desarrollo:** v4.2.2 (`19cfc6e`) | **Fecha:** 22 Diciembre 2026
+> Procedimiento actual: [monorepo](../docs/MONOREPO.md), [RELEASE-V4-RUNBOOK](../docs/RELEASE-V4-RUNBOOK.md) y [REVISION-FINAL-DIARIO](../docs/REVISION-FINAL-DIARIO.md).
+> **Migraciones:** 7 migraciones versionadas en `server/prisma/migrations/` (`0_init`, `202610180001_phase31_operations`, `202610220001_phase6_history`, `202610230001_coach`, `202611300001_diary`, `202611300002_diary_activity_quick`, `202612010001_food_catalog`). No ejecutar `prisma db push` ni resets sobre bases persistentes.
 
 ## Organización del código en desarrollo
 
-npm workspaces conserva `client/` (React/Vite) y `server/` (Express ESM/Prisma),
-añade `packages/shared/` puro y privado, `configs/` para adopción TypeScript y
-`scripts/` para instalación/verificación aislada. El lock raíz mantiene los grafos
-anteriores con estrategia nested; locks independientes compatibles sostienen
-Docker/verificadores históricos. Shared solo tiene un probe para herramientas;
-no duplica modelos, contratos ni algoritmos. [Comandos y límites](../docs/MONOREPO.md).
+npm workspaces conserva `client/` (React/Vite) y `server/` (monolito modular en `server/src/modules/` con 15 dominios: `ai`, `auth`, `backups`, `bodyTracking`, `coach`, `diary`, `exercises`, `goals`, `mesocycles`, `notifications`, `operations`, `routines`, `shortcuts`, `training`, `workouts`), más `packages/shared/` (`@nexlift/shared`) con contratos y motor deportivo TypeScript que compila a `client/src/generated/` y `server/src/generated/`. Ver [procedimiento actual](../docs/MONOREPO.md) y [TypeScript](../docs/TYPESCRIPT.md).
 
 ---
 
@@ -54,11 +49,12 @@ NexLift utiliza una arquitectura monolítica simplificada y autocontenida diseñ
 ```
 
 ### Características de Despliegue
-- **Build Multi-stage (`Dockerfile`):**
-  - **Stage 1 (Builder):** Compila el frontend React con Vite generando `client/dist`, instala dependencias del servidor y genera el cliente Prisma (`npx prisma generate`).
-  - **Stage 2 (Runner):** Imagen ligera `node:20-alpine`, copia los artefactos compilados y arranca ejecutando `npx prisma db push --skip-generate` seguido de `node src/index.js`.
-- **Servidor Único:** Un solo proceso Node.js sirve tanto la API REST bajo el prefijo `/api/` como los archivos estáticos de la Single Page Application (SPA), resolviendo cualquier ruta no encontrada mediante fallback a `index.html`.
-- **Migraciones provisionales:** existen `0_init` y SQL de operaciones 3.1, ensayados solo en bases desechables identificadas. No hay equivalencia aprobada con producción ni permiso de db push/migrate sobre bases persistentes. El Dockerfile operativo descrito arriba es el mecanismo histórico, no el nuevo procedimiento recomendado. El Dockerfile de ensayo usa Node 24.22.0, workspaces, generación offline, job separado y HTTP sin DDL; falta validación Docker/Linux/EasyPanel.
+- **Build Multi-stage (`Dockerfile` raíz = `Dockerfile.release`):**
+  - Usa **Node 24.22.1**, compila `packages/shared`, `client` y `server`, genera Prisma de forma offline y arranca con `node server/deploy/release-http.mjs` **sin DDL al arrancar**.
+  - Express sigue siendo el transporte operativo; Fastify 5 (`server/src/entrypoints/fastify.mjs`) solo se habilita para ensayo opt-in local.
+- **Servidor Único:** Un solo proceso Node.js sirve tanto la API REST bajo `/api/` como el build estático de la SPA (`client/dist`), con fallback a `index.html`.
+- **Catálogo nutricional MX:** Snapshot verificado en `server/data/food-catalog-snapshot.json.gz` (8,232 alimentos USDA FDC/MX + legado CNF) e importador idempotente en `server/src/modules/diary/catalog/importer.js`.
+- **Migraciones versionadas:** 7 migraciones en `server/prisma/migrations/`; prohibido `prisma db push` / `reset` sobre bases persistentes. Los planes de upgrade/preflight viven en `server/deploy/`.
 
 ---
 
@@ -67,7 +63,8 @@ NexLift utiliza una arquitectura monolítica simplificada y autocontenida diseñ
 El frontend está construido sobre **React 19** con empaquetador **Vite 7** y estilos utilitarios de **Tailwind CSS 4**.
 
 ### 2.1 Enrutamiento y Code-Splitting
-- **Enrutamiento Declarativo:** `react-router-dom` v7 gestiona 17 rutas divididas entre públicas (`/login`, `/register`, `/forgot-password`) y protegidas envueltas en `Layout`.
+- **Enrutamiento Declarativo:** `react-router-dom` v7 gestiona **19 páginas** en `client/src/pages/` (incluyendo `Diary.jsx` y `Coach.jsx`), divididas entre públicas (`/login`, `/register`, `/forgot-password`) y protegidas envueltas en `Layout`.
+- **Sistema visual Liquid Glass + OLED:** Motor óptico `client/src/utils/liquidGlassEngine.js` (Ley de Snell) y `LiquidGlassDefs.jsx` con modo opaco síncrono opcional (`appearance.js`).
 - **Lazy Loading Agresivo:** Solo la pantalla de Login se carga en el bundle principal. Dashboard, Workout, Progreso, Reportes y demás vistas se cargan bajo demanda con `React.lazy()` y `Suspense`:
   - Los módulos pesados como `recharts`, `jsPDF`, `html2canvas` y `GoalSection` quedan aislados en chunks secundarios que nunca penalizan el tiempo de carga inicial.
 - **Prefetch Inteligente:** En el Dashboard, cuando el navegador entra en reposo (`idle`), una función invoca `import('./pages/Workout')` para precargar el código del entrenamiento activo, logrando que el botón "Entrenar Hoy" responda instantáneamente sin retardo de red.
