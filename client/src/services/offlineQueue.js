@@ -48,7 +48,9 @@ export function enqueueWrite(op, payload, metadata = {}) {
         originalDay: mexicoCityDateStr(new Date(timestamp)),
         status: ownerId ? 'pending' : 'blocked',
         reason: ownerId ? null : 'unknown_owner',
-        attempts: 0, nextRetryAt: null, mutationDispatched: false
+        attempts: 0, nextRetryAt: null, mutationDispatched: false,
+        protocol: 2, // sent through the idempotent endpoint
+        dependsOn: metadata.dependsOn ?? null
     };
     getQueue(); // unreadable data must not be silently replaced
     return save(item);
@@ -81,7 +83,7 @@ export function updateQueueItem(id, patch) {
     if (!current) throw new Error('Offline operation not found');
     if (current.status === 'synced' && patch.status !== 'synced') return current;
     const allowed = ['status', 'reason', 'attempts', 'nextRetryAt', 'lastError',
-        'remote', 'receipt', 'mutationDispatched', 'confirmedAt'];
+        'remote', 'receipt', 'mutationDispatched', 'confirmedAt', 'protocol', 'approved', 'force', 'dependsOn'];
     const changes = Object.fromEntries(Object.entries(patch).filter(([key]) => allowed.includes(key)));
     return save({ ...current, ...changes });
 }
@@ -101,6 +103,21 @@ export function removeFromQueue(id) {
 }
 export function removeQueueItem(id) {
     return removeFromQueue(id);
+}
+// Only an explicit choice by the signed-in person may claim an ownerless entry.
+// Exactly that array position leaves the legacy list, after its copy is stored.
+export function adoptLegacyItem(id, ownerId) {
+    const entry = getQueue().find(item => item.legacy && item.id === id);
+    if (!entry || !ownerId || !entry.payload || !Number.isFinite(entry.timestamp)) return null;
+    const item = enqueueWrite(entry.op, entry.payload, { ownerId, timestamp: entry.timestamp });
+    try {
+        const list = JSON.parse(localStorage.getItem(QUEUE_KEY));
+        const index = list.findIndex((candidate, i) => (candidate?.id ?? `legacy-${i}`) === id);
+        list.splice(index, 1);
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(list));
+    } catch (cause) { throw failStorage(cause); }
+    notify();
+    return item;
 }
 export function clearFailedQueueItems(ownerId = null) {
     try {
