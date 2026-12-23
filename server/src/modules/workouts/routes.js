@@ -31,6 +31,8 @@ app.get('/api/workouts/today-log', authMiddleware, async (req, res) => {
 
 app.post('/api/workouts/log', authMiddleware, workoutHandlers.logWorkout);
 
+app.post('/api/workouts/sync', authMiddleware, workoutHandlers.syncWorkout);
+
 app.post('/api/workouts/rest-reminder', authMiddleware, async (req, res) => {
     try {
         const { exerciseId, nextExerciseName } = req.body;

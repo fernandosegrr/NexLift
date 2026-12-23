@@ -1,6 +1,7 @@
 import { sanitizeSets, sanitizeWorkoutLogBody, sanitizeShortcutLogSet, resolveTargetDate } from '../logic.js';
 import { recalcPRForExercise } from '../services/personalRecords.js';
 import { withWorkoutTransaction, lockOwnedExercise, lockOwnedWorkout, WorkoutRequestError } from '../services/workoutTransaction.js';
+import { parseSyncRequest, runWorkoutSync } from '../services/workoutSync.js';
 
 const includeWorkout = { sets: { orderBy: { setNumber: 'asc' } }, exercise: true };
 const setData = (set, index) => ({
@@ -27,7 +28,7 @@ export function createWorkoutHandlers({ prisma, scheduleRestReminder = () => {},
             report(error);
             if (error instanceof WorkoutRequestError) {
                 return res.status(error.status).json({ error: error.message,
-                    ...(error.code ? { code: error.code, outcome: error.outcome } : {}) });
+                    ...(error.code ? { code: error.code, outcome: error.outcome } : {}), ...error.details });
             }
             return res.status(500).json({ error: failureMessage });
         }
@@ -150,5 +151,12 @@ export function createWorkoutHandlers({ prisma, scheduleRestReminder = () => {},
         res.json({ message: `Fixed ${result.setsUpdated} sets and ${result.prsUpdated} PRs`, ...result });
     });
 
-    return { logWorkout, updateWorkout, deleteWorkout, logShortcutSet, fixWeights };
+    // Delivery of work saved on the device: safe to repeat, keeps the original date.
+    const syncWorkout = endpoint('Failed to sync workout', async (req, res) => {
+        const input = parseSyncRequest(req.body);
+        const { status, state, ...result } = await runWorkoutSync(prisma, req.userId, input, { guardSession: requireUnmanagedSession });
+        res.status(status).json({ operationId: input.operationId, status: state, ...result });
+    });
+
+    return { logWorkout, updateWorkout, deleteWorkout, logShortcutSet, fixWeights, syncWorkout };
 }
