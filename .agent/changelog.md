@@ -3,6 +3,10 @@
 > Historial completo de versiones, movido desde `context.md` (8 Jul 2026) para mantener el contexto principal en un tamaño legible de una sola pasada.
 > Las reglas vivas del proyecto están en `.agent/context.md` — este archivo es solo historia.
 
+### Sin publicar — división de la pantalla de entrenamiento
+- `Workout.jsx` pasa de 2054 a 739 líneas; hooks y componentes en `client/src/features/workouts/`. Sin cambios de comportamiento.
+- 17 pruebas nuevas del flujo: registrar serie, RIR, guardar y sesión parcial.
+
 ### Sin publicar — CI y dependencias
 - CI en cada push y pull request, sin despliegue; incluye la entrega única del guardado sin señal.
 - Dependencias vulnerables actualizadas sin `--force`. Quedan 4 avisos altos en la herramienta de Prisma, que solo corrige Prisma 8.
