@@ -3,6 +3,11 @@
 > Historial completo de versiones, movido desde `context.md` (8 Jul 2026) para mantener el contexto principal en un tamaño legible de una sola pasada.
 > Las reglas vivas del proyecto están en `.agent/context.md` — este archivo es solo historia.
 
+### Sin publicar — CI y dependencias
+- CI en cada push y pull request, sin despliegue; incluye la entrega única del guardado sin señal.
+- Dependencias vulnerables actualizadas sin `--force`. Quedan 4 avisos altos en la herramienta de Prisma, que solo corrige Prisma 8.
+- `npm run check` vuelve a pasar; `npm run locks:sync` genera los lockfiles de `client/` y `server/`.
+
 ### Sin publicar — fotos privadas
 **FIX — Las fotos corporales dejan de tener URL pública.**
 - Subida `authenticated` y entrega con enlaces firmados de corta duración (`GET /api/photos/:kind/:id`).

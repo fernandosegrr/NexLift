@@ -510,7 +510,9 @@ npm run dev:server          # Solo destino local autorizado
 npm run dev:client
 
 # Auditoría y checks conocidos
-npm run check               # Actualmente falla: client/package-lock.json no incluye @zxing/browser@0.2.0
+npm run check               # Workspaces y lockfiles coherentes
+npm run locks:sync          # Tras cambiar dependencias: regenera los lockfiles de client/ y server/
+npm run test:ci             # Pruebas sin base de datos ni navegador, las que corre el CI
 npm run audit:api           # Genera/verifica API-MATRIX.md y api-inventory.json
 ```
 

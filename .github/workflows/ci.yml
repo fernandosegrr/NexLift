@@ -1,0 +1,38 @@
+name: CI (no deployment)
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.1'
+      - run: npm install --global npm@11.19.1
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db:generate
+      - run: npm run check
+      # Before the build: it compares the committed generated files with the sources.
+      - run: npm run check:typescript
+      - run: npm run lint
+      - run: npm run lint:backend
+      - run: npm run lint:release
+      - run: npm run lint:tooling
+      - run: npm run build
+      - run: npm run check:bundle
+      - run: npm run test:ci
+      # Exactly-once delivery of offline saves, on a throwaway PostgreSQL.
+      - name: Offline sync against a disposable database
+        run: |
+          export NEXLIFT_TEST_PG_BIN="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)"
+          npm run test:offline-sync:integration --workspace nexlift-server
+# No secrets, uploads, deployment or production network.
+# Edge browser tests only run on Windows; see scripts/test-ci.mjs.

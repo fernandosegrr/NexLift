@@ -12,7 +12,7 @@ node --test server/src/modules/diary/energyEngine.test.js server/src/modules/dia
 
 npm run check:generated # 16 artefactos generados desde @nexlift/shared
 npm run typecheck       # @nexlift/shared, client y nexlift-server
-npm run check           # Nota: actualmente falla por falta de @zxing/browser@0.2.0 en client/package-lock.json
+npm run check           # Si falla por los lockfiles: npm run locks:sync
 ```
 
 Si tocaste `smartLoading`, `hypertrophyLoading` o `logic`: verifica paridad cliente/servidor (`smartLoading.parity.test.js`, `hypertrophyLoading.test.js`, `routineDays.parity.test.js`) y regenera artefactos desde `@nexlift/shared`.
