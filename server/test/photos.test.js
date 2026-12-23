@@ -31,16 +31,17 @@ function world({ configured = true } = {}) {
             update: async ({ where, data }) => ({ ...Object.assign(logs.get(where.id), data) })
         }
     };
-    const calls = { uploads: [], delivered: [], fetched: [] };
+    const world = { users, logs, failUploads: false };
+    const calls = world.calls = { uploads: [], delivered: [], fetched: [] };
     const cloudinary = {
-        uploader: { upload: async (data, options) => { calls.uploads.push(options); return { public_id: options.public_id, format: 'jpg',
+        uploader: { upload: async (data, options) => { calls.uploads.push(options); if (world.failUploads) throw new Error('Cloudinary down'); return { public_id: options.public_id, format: 'jpg',
             secure_url: `https://res.cloudinary.com/demo/image/authenticated/s--permanent--/v1/${options.public_id}.jpg` }; } },
         url: (publicId, options) => { calls.delivered.push({ publicId, options }); return `https://res.cloudinary.com/demo/image/authenticated/s--x--/${publicId}.${options.format}`; }
     };
     const fetchImage = async url => { calls.fetched.push(String(url)); return new Response(image, { headers: { 'content-type': 'image/jpeg' } }); };
     const runtime = () => createRuntime({ prisma, config: { jwtSecret: secret, nodeEnv: 'test' },
         providers: { backupStore: {}, fetch: fetchImage, cloudinary, cloudinaryConfigured: configured } });
-    return { users, logs, calls, runtime };
+    return Object.assign(world, { runtime });
 }
 
 async function eachTransport(options, run) {
@@ -143,7 +144,14 @@ test('el avatar usa la misma entrega privada y al cambiarlo la URL anterior deja
 test('las fotos públicas anteriores se siguen viendo hasta migrarlas', () => eachTransport({}, async (call, fake) => {
     const old = 'https://res.cloudinary.com/demo/image/upload/v1/nexlift/old.jpg';
     fake.logs.set('log9', { id: 'log9', userId: 'A', date: new Date(), photoUrl: old, weight: null });
-    assert.equal((await call('/api/body/photos', { as: 'A' })).json[0].photo, old);
+    for (const route of ['/api/body/logs', '/api/body/photos', '/api/body?includePhotos=true']) {
+        const [first] = (await call(route, { as: 'A' })).json;
+        assert.equal(first.photo, old, route);
+        // Sin miniatura propia: el cliente la sigue pidiendo a Cloudinary.
+        assert.ok(!('photoThumb' in first), route);
+    }
+    const empty = (await call('/api/body', { as: 'A', body: { weight: 80 } })).json.bodyLog;
+    assert.ok(!('photoThumb' in empty));
 }));
 
 test('sin Cloudinary responde un error claro y no sube a ningún otro sitio', () => eachTransport({ configured: false }, async (call, fake) => {
@@ -172,3 +180,13 @@ test('Coach sigue mostrando las fotos privadas, con enlaces firmados', async () 
     assert.equal(photos.length, 1);
     assert.match(photos[0].url, /^\/api\/photos\/body\/log1\?/);
 });
+
+test('si Cloudinary falla, la foto sola responde 502 y las medidas se conservan', () => eachTransport({}, async (call, fake) => {
+    fake.failUploads = true;
+    assert.equal((await call('/api/body/log', { as: 'A', body: { photo: dataUrl } })).status, 502);
+    const mixed = await call('/api/body/log', { as: 'A', body: { photo: dataUrl, weight: 80 } });
+    assert.equal(mixed.status, 201);
+    assert.equal(mixed.json.photoFailed, true);
+    assert.equal(fake.logs.size, 1);
+    assert.equal((await call('/api/body', { as: 'A', body: { photo: dataUrl } })).status, 502);
+}));

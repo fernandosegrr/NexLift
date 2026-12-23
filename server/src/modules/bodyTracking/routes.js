@@ -7,9 +7,11 @@ export function registerRoutes(app, { prisma, authMiddleware, uploadPhoto, photo
 // The stored value never leaves the server: the client gets signed links.
 const links = (userId, id, stored) => {
     const value = (stored && String(stored).trim()) || null;
-    return { photo: photoLink(userId, 'body', id, value), photoThumb: photoLink(userId, 'body', id, value, 'thumb') };
+    const photo = photoLink(userId, 'body', id, value);
+    // Only private photos get a server thumbnail; public URLs keep their old shape.
+    return parsePhotoRef(value) ? { photo, photoThumb: photoLink(userId, 'body', id, value, 'thumb') } : { photo };
 };
-const presented = log => { const { photo, photoThumb } = links(log.userId, log.id, log.photoUrl); return { ...log, photoUrl: photo, photo, photoThumb }; };
+const presented = log => { const shown = links(log.userId, log.id, log.photoUrl); return { ...log, photoUrl: shown.photo, ...shown }; };
 const isUpload = photo => typeof photo === 'string' && (photo.startsWith('data:image') || photo.length > 500);
 app.get('/api/body/logs', authMiddleware, async (req, res) => {
     try {
