@@ -106,3 +106,11 @@ test('un fallo en una foto no detiene las demás', async () => {
     assert.equal(fake.rows.user[0].avatarUrl, PUBLIC);
     assert.ok(parsePhotoRef(fake.rows.bodyLog[1].photoUrl));
 });
+
+test('con límite migra solo las primeras, para probar antes con una', async () => {
+    const fake = world();
+    const summary = await migratePhotos({ ...fake.options, apply: true, limit: 1 });
+    assert.deepEqual([summary.move, summary.copy, summary.records], [1, 0, 2]);
+    assert.equal(fake.rows.bodyLog[1].photoUrl, CATBOX);
+    assert.equal(fake.calls.length, 1);
+});

@@ -3,6 +3,7 @@
 //
 //   node deploy/migrate-photos.mjs                        simulate
 //   node deploy/migrate-photos.mjs --apply                write
+//   node deploy/migrate-photos.mjs --apply --limit 1      try a single photo first
 //   node deploy/migrate-photos.mjs --rollback <file>      simulate the way back
 //   node deploy/migrate-photos.mjs --rollback <file> --apply
 //
@@ -65,7 +66,7 @@ async function privateCopy(cloudinary, step, url, target) {
     }
 }
 
-export async function migratePhotos({ prisma, cloudinary, cloudName, apply = false, record, log }) {
+export async function migratePhotos({ prisma, cloudinary, cloudName, apply = false, limit = Infinity, record, log }) {
     const summary = { applied: apply, move: 0, copy: 0, skipped: 0, failed: 0, records: 0 };
     for (const { url, owners, records } of await collect(prisma)) {
         const step = plan(url, cloudName);
@@ -76,6 +77,7 @@ export async function migratePhotos({ prisma, cloudinary, cloudName, apply = fal
             continue;
         }
         const target = photoPublicId(userId, `m-${createHash('sha256').update(url).digest('hex').slice(0, 32)}`);
+        if (summary.move + summary.copy + summary.failed >= limit) break;
         summary.records += records.length;
         log(`${apply ? '' : 'simulación: '}${step.action === 'move' ? 'mover' : 'copiar'} ${url} -> ${target} (${records.length} registro(s))`);
         if (!apply) { summary[step.action]++; continue; }
@@ -146,6 +148,9 @@ async function main(args) {
     const prisma = new PrismaClient();
     const apply = args.includes('--apply');
     const back = args.indexOf('--rollback');
+    const limitAt = args.indexOf('--limit');
+    const limit = limitAt >= 0 ? Number(args[limitAt + 1]) : Infinity;
+    if (limitAt >= 0 && !(limit >= 1)) throw new Error('--limit necesita un número de fotos.');
     const target = new URL(DATABASE_URL);
     console.log(`Base de datos: ${target.hostname}${target.pathname} · Cloudinary: ${cloudName} · ${apply ? 'APLICANDO' : 'simulación'}`);
     try {
@@ -154,7 +159,7 @@ async function main(args) {
             console.log(await rollbackPhotos({ prisma, cloudinary, entries, apply, log: console.log }));
         } else {
             const file = journalPath();
-            const summary = await migratePhotos({ prisma, cloudinary, cloudName, apply, log: console.log,
+            const summary = await migratePhotos({ prisma, cloudinary, cloudName, apply, limit, log: console.log,
                 record: entry => appendFileSync(file, `${JSON.stringify(entry)}\n`) });
             console.log(summary);
             if (apply) console.log(`Guarda ${file}: es lo que permite volver atrás.`);
