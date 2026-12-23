@@ -27,6 +27,7 @@
     "build:server": "node scripts/build-typescript.mjs server && node scripts/check-server.mjs",
     "db:generate": "node scripts/prisma-generate.mjs",
     "check": "node scripts/check-project.mjs",
+    "locks:sync": "node scripts/sync-locks.mjs",
     "check:bundle": "node scripts/check-client-bundle.mjs",
     "check:shared": "npm run check:shared --workspace client && npm run check:shared --workspace nexlift-server",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
