@@ -3,6 +3,13 @@
 > Historial completo de versiones, movido desde `context.md` (8 Jul 2026) para mantener el contexto principal en un tamaño legible de una sola pasada.
 > Las reglas vivas del proyecto están en `.agent/context.md` — este archivo es solo historia.
 
+### Sin publicar — guardado sin señal
+**FIX — Lo guardado sin conexión llega al servidor, una sola vez y con su fecha.**
+- Antes el reintento solo consultaba y dejaba el registro bloqueado.
+- Nueva ruta `POST /api/workouts/sync`, idempotente, sin migración.
+- Los registros atorados en teléfonos se conservan; los que nunca salieron se envían solos y los dudosos con un botón.
+- El formulario muestra lo que aún está en cola.
+
 ### Auditoría (22 Diciembre 2026) — documentación alineada con el código
 Contradicciones encontradas entre la documentación y el código de `19cfc6e`; en todas manda el código:
 - `context.md` ordenaba `prisma db push` y decía que no había migraciones ni `packages/shared`. Hay 7 migraciones y `@nexlift/shared`.

@@ -27,7 +27,7 @@ Si tocaste `smartLoading`, `hypertrophyLoading` o `logic`: verifica paridad clie
 6. **Guardar ejercicio** → Reabrir → series y RIR correctos, **sin** push fantasma de descanso.
 7. **Última serie** → Notificación push de descanso menciona el **próximo ejercicio** en la rutina.
 8. **Saltar ejercicio** → Terminar día parcial → resumen post-sesión con volumen coherente y PDF descargable.
-9. **Offline** → Activar modo avión / apagar backend → guardar → badge amarillo "pendiente" → reactivar red → **un solo** log reconciliado.
+9. **Offline** → Activar modo avión → guardar → badge "pendiente" y las series siguen en pantalla → reactivar red → llega solo, **un solo** log con la hora en que se guardó.
 10. **Atajo de iOS** (o POST `/api/shortcuts/log-set`): Enviar RIR crudo 0–4 → en la PWA se visualiza el RIR correcto (no invertido).
 11. **Noche CDMX (18:00 - 23:59)**: "Hoy" en dashboard/workout coincide exactamente con el día civil de México.
 12. **Rutinas Manuales**: `WeekdayPicker` permite asignar días; Domingo (valor 0) se reconoce como día activo y no como descanso.
