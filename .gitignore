@@ -64,3 +64,6 @@ server/audit/**/prune-rewritten-package-lock.json
 
 # Read-only SQL source required by the schema audit, not a generated diagnostic.
 !server/audit/postgresql/diagnostics.sql
+
+# Diario de la migración de fotos: contiene direcciones privadas
+photo-migration-*.jsonl
