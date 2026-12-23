@@ -3,6 +3,7 @@ import { Outlet, Link, useLocation } from 'react-router-dom';
 import { House, Dumbbell, BookOpen, ChartNoAxesCombined, Settings } from 'lucide-react';
 import ConnectionStatus from '../../features/offline/ConnectionStatus';
 import { useAuth } from '../../context/AuthContext';
+import { refreshExpiredPhoto } from '../../utils/signedPhotos';
 import { applyOpaqueSurfaces } from '../../utils/appearance';
 import SyncStatus from './SyncStatus';
 import LiquidGlassDefs from './LiquidGlassDefs';
@@ -22,7 +23,7 @@ function matches(pathname, { path, related = [] }) {
 
 export default function Layout() {
     const { pathname } = useLocation();
-    const { user } = useAuth();
+    const { user, refreshProfile } = useAuth();
     const main = useRef(null);
     const shell = useRef(null);
     const workout = pathname.startsWith('/workout/');
@@ -96,7 +97,7 @@ export default function Layout() {
                     </Link>
                     <Link to="/profile" aria-label="Mi perfil" className="app-profile liquid-surface" data-liquid-lens="pill">
                         <span>{user?.avatarUrl
-                            ? <img src={user.avatarUrl} alt="" />
+                            ? <img src={user.avatarUrl} alt="" onError={() => refreshExpiredPhoto(user.avatarUrl, () => refreshProfile())} />
                             : [user?.firstName, user?.lastName].map(name => name?.trim().charAt(0)).filter(Boolean).join('').toUpperCase() || 'N'}</span>
                     </Link>
                 </div>

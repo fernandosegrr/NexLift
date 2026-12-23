@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { refreshExpiredPhoto } from '../utils/signedPhotos';
 import { useToast } from '../components/ui/Toast';
 import { Portal } from '../components/ui/Portal';
 import { cloudinaryThumb, cloudinaryDisplay } from '../utils/cloudinary';
@@ -163,6 +164,7 @@ export default function Profile() {
                                     decoding="async"
                                     fetchPriority="high"
                                     onLoad={() => setAvatarReady(true)}
+                                    onError={() => refreshExpiredPhoto(user.avatarUrl, () => refreshProfile())}
                                     className={`w-full h-full object-cover transition-opacity duration-200 ${
                                         avatarReady ? 'opacity-100' : 'opacity-0'
                                     }`}
