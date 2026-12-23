@@ -885,13 +885,13 @@ export default function BodyTracking() {
                     <div className="grid grid-cols-3 gap-2">
                         {photos.map((photo, idx) => (
                             <button
-                                key={photo.id}
+                                // Un enlace nuevo monta una casilla nueva, sin el error del anterior.
+                                key={`${photo.id} ${photo.photo}`}
                                 type="button"
                                 onClick={() => { setSelectedPhoto(photo); setModalPhotoError(false); setShowPhotoModal(true); }}
                                 className="relative aspect-square rounded-lg overflow-hidden border border-[var(--border)] hover:border-[var(--primary)] transition-colors bg-[var(--bg-dark)]"
                             >
                                 <img
-                                    key={photo.photo}
                                     src={photo.photoThumb || cloudinaryThumb(photo.photo, { width: 360, height: 360 })}
                                     alt={`Progreso ${formatLocalDate(photo.date, { day: 'numeric', month: 'short', year: 'numeric' })}`}
                                     className="w-full h-full object-cover"
