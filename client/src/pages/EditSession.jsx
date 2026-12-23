@@ -156,6 +156,7 @@ function EditSessionPage() {
         setSaving(true);
         try {
             const result = await api.updateWorkoutSession(logId, validSets, session?.exerciseId, { ownerId: user.id, expectedVersion: session?.sessionVersion,
+                baseSets: session?.sets,
                 ...(conflictResolutionEnabled ? { baseSnapshot: { ownerId: user.id, workoutLog: session, sessionVersion: session?.sessionVersion }, notes } : {}) });
             // Sin red: se encoló para sincronizar después (P3) — avisar que
             // todavía no está en el server, no fingir un "Sesión actualizada".

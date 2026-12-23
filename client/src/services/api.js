@@ -1,6 +1,6 @@
 import { decodeRoutineImportResponse } from '../generated/routineResponse.js';
 import { readSessionResponse } from '../generated/contracts.js';
-import { submitWorkoutWrite, replayQueue } from './offlineSync.js';
+import { submitWorkoutWrite, replayQueue, sendQueuedItem, dropQueuedForSession } from './offlineSync.js';
 import { getOperationRuntime, operationsEnabled } from './operationRuntime.js';
 import { conflictResolutionEnabled } from '../storage/runtime.js';
 import { changesFromEditor } from './sessionChanges.js';
@@ -75,10 +75,11 @@ async function authFetch(url, { notifyCommit = true, ...options } = {}) {
     return res;
 }
 
-// Queue replay never repeats ambiguous mutations on the current API.
+// Queued work is delivered through an idempotent endpoint; safe to repeat.
 export function replayOfflineQueue(options) {
     return operationsEnabled ? getOperationRuntime(API_URL).run(options) : replayQueue(API_URL, options);
 }
+export const sendQueuedWrite = (id, options) => sendQueuedItem(API_URL, id, options);
 export const operationRuntime = () => getOperationRuntime(API_URL);
 export { operationsEnabled };
 
@@ -443,7 +444,8 @@ export const api = {
             return operationRuntime().capture('workout.replaceSets', { logId, changes, expectedVersion: context.expectedVersion }, context);
         }
         if (operationsEnabled) return operationRuntime().capture('workout.replaceSets', { logId, sets, expectedVersion: context?.expectedVersion }, context);
-        return submitWorkoutWrite(API_URL, 'updateWorkoutSession', { logId, sets, exerciseId }, context);
+        // baseSets: what this screen was editing, so a delayed send cannot undo later changes.
+        return submitWorkoutWrite(API_URL, 'updateWorkoutSession', { logId, sets, exerciseId, baseSets: context?.baseSets }, context);
     },
 
     async deleteWorkoutSession(logId, context) {
@@ -455,6 +457,7 @@ export const api = {
             const errBody = await res.json().catch(() => ({}));
             throw new Error(errBody.error || 'No se pudo eliminar la sesión');
         }
+        dropQueuedForSession(logId);
         return res.json();
     },
 
@@ -811,8 +814,8 @@ if (typeof window !== 'undefined') {
     if (operationsEnabled) operationRuntime().start();
     startAvailabilityResume({ resume: async () => {
         window.dispatchEvent(new Event('nexlift-availability-resume'));
-        // Legacy replay only inspects pending writes; the experimental mutation
-        // protocol keeps its own lifecycle and remains disabled in production.
+        // Deliver pending writes; the experimental mutation protocol keeps its
+        // own lifecycle and remains disabled in production.
         if (!operationsEnabled) await replayOfflineQueue();
         await remoteClient.refetchQueries({ type: 'active', predicate: query => query.state.status === 'error' || query.isStale() });
     } });

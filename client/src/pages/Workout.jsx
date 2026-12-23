@@ -23,6 +23,7 @@ import {
     parseRepRange
 } from '../utils/smartLoading';
 import { hasPendingWrite, subscribeQueueChange } from '../services/offlineQueue';
+import { pendingSave as queuedSave } from '../services/offlineSync';
 import { canonicalExerciseKey } from '../utils/exerciseName';
 import { getCurrentGoalTarget } from '../utils/goalPlanner';
 import { mexicoCityDateStr } from '../utils/dates';
@@ -525,6 +526,25 @@ function WorkoutPage() {
         return () => { old(); next(); };
     }, [currentExercise, user.id, todayLogId]);
 
+    // Algo en cola llegó al servidor con la pantalla abierta: el historial en
+    // memoria no lo tiene y el ejercicio se vería vacío.
+    useEffect(() => {
+        if (operationsEnabled || !workoutState.exercises.length) return undefined;
+        let live = true;
+        const refresh = async () => {
+            const pairs = await Promise.all(workoutState.exercises.map(async ex =>
+                [ex.id, await api.getExerciseHistory(ex.id).catch(() => null)]));
+            if (!live) return;
+            const fresh = Object.fromEntries(pairs.filter(([, history]) => Array.isArray(history)));
+            setHistoryByExerciseId(prev => ({ ...prev, ...fresh }));
+            // Si el formulario abierto ya existe en el servidor, guardar lo edita.
+            const log = findTodayLog(fresh[currentExerciseIdRef.current]);
+            if (log) setTodayLogId(log.id);
+        };
+        window.addEventListener('nexlift-remote-commit', refresh);
+        return () => { live = false; window.removeEventListener('nexlift-remote-commit', refresh); };
+    }, [workoutState.exercises]);
+
     // Valores computados
     const isAlreadyLogged = useMemo(() =>
         currentExercise && completedExerciseIds.includes(currentExercise.id),
@@ -656,14 +676,20 @@ function WorkoutPage() {
         }
     }
 
+    // Sesión de hoy de un ejercicio. Lo guardado sin señal y aún no entregado
+    // manda: se muestra en el formulario en vez de pedirlo otra vez.
+    function todaysSession(exercise, history) {
+        const found = findTodayLog(history);
+        const queued = operationsEnabled ? null : queuedSave({ exerciseId: exercise.id, logId: found?.id });
+        return queued ? { id: found?.id ?? null, ...queued } : found;
+    }
+
     // Marca ejercicios completos hoy a partir del mapa de historiales (sin red).
     // "Hoy" = día calendario CDMX (mismo criterio que el server).
     function applyCompletedFromHistories(exerciseList, historyMap, protectedIds = []) {
         const completed = [];
         for (const ex of exerciseList) {
-            const history = historyMap[ex.id];
-            if (!history?.length) continue;
-            const todayLog = findTodayLog(history);
+            const todayLog = todaysSession(ex, historyMap[ex.id]);
             // No basta con "hay un log hoy": el Atajo registra 1 serie a la vez,
             // así que un log de hoy puede ser sesión PARCIAL (editable).
             if (todayLog && (todayLog.sets?.length || 0) >= ex.targetSets) {
@@ -731,6 +757,8 @@ function WorkoutPage() {
                     ...(conflictResolutionEnabled ? { snapshot: { ownerId: user.id, workoutLog: found, sessionVersion: found.sessionVersion } } : {}) } }));
             } catch { /* Without a reviewed version, replacement stays blocked. */ }
         }
+
+        if (!operationsEnabled) todayLog = todaysSession(exercise, history);
 
         if (todayLog?.sets?.length) {
             if (todayLog.sets.some(s => s.weightRight != null || s.repsRight != null)) {
@@ -1200,6 +1228,7 @@ function WorkoutPage() {
             // Sesión parcial del Atajo: PUT sobre todayLogId (no POST nuevo).
             const result = todayLogId
                 ? await api.updateWorkoutSession(todayLogId, validSets, currentExercise.id, { ownerId: user.id, expectedVersion: todaySessionVersion,
+                    baseSets: historyByExerciseId[currentExercise.id]?.find(log => log.id === todayLogId)?.sets,
                     ...(conflictResolutionEnabled ? { baseSnapshot: sessionBases[currentExercise.id]?.snapshot } : {}) })
                 : await api.logWorkout(currentExercise.id, validSets, null, { ownerId: user.id });
             const { workoutLog, queued } = result;

@@ -82,21 +82,22 @@ describe('fase 1.2: preservación de escrituras', () => {
         expect(reloaded.getQueue()).toHaveLength(1);
         expect(reloaded.getQueue()[0].payload).toEqual(q.item.payload);
     });
-    it('medianoche CDMX bloquea el POST al día siguiente', async () => {
+    it('al día siguiente en CDMX se envía con la fecha original', async () => {
         vi.setSystemTime(new Date('2026-10-19T05:59:00Z'));
         const q = await setup();
         vi.setSystemTime(new Date('2026-10-19T06:01:00Z'));
-        fetch.mockImplementation(async () => response(200, null));
+        fetch.mockImplementation(async (_url, options) => accept(options));
         await q.replayOfflineQueue();
-        expect(fetch).not.toHaveBeenCalled();
-        expect(q.getQueue()[0].status).toBe('blocked');
+        expect(sentBodies()[0].performedAt).toBe('2026-10-19T05:59:00.000Z');
+        expect(q.getQueue()).toHaveLength(0);
     });
-    it('series remotas diferentes nunca provocan PUT y se conservan ambas versiones', async () => {
+    it('series remotas diferentes no se sobrescriben y se conservan ambas versiones', async () => {
         const q = await setup();
-        const remote = { id: 'remote', exerciseId: 'ex1', date: new Date().toISOString(), sets: [{ weight: 20, reps: 10 }] };
-        fetch.mockImplementation(async () => response(200, remote));
+        const remote = { error: 'conflict', code: 'SYNC_CONFLICT', workoutLog: { id: 'remote', sets: [{ weight: 20, reps: 10 }] } };
+        fetch.mockImplementation(async () => response(409, remote));
         await q.replayOfflineQueue();
-        expect(fetch.mock.calls.every(([, opts]) => !opts?.method || opts.method === 'GET')).toBe(true);
+        expect(fetch.mock.calls.every(([url, opts]) => url.endsWith('/workouts/sync') && opts.method === 'POST')).toBe(true);
+        expect(sentBodies()[0].force).toBeUndefined();
         expect(q.getQueue()[0]).toMatchObject({ status: 'conflict', payload: { sets }, remote });
     });
     it('cambio de cuenta no reproduce operaciones ajenas', async () => {
@@ -138,6 +139,19 @@ describe('fase 1.2: preservación de escrituras', () => {
     });
 });
 
+// What POST /workouts/sync answers for the request it received.
+function accept(options, overrides = {}) {
+    const sent = JSON.parse(options.body);
+    const body = sent.kind === 'rest'
+        ? { restLog: { id: sent.operationId, userId: 'A', note: sent.note || 'Día de descanso', date: sent.performedAt, ...overrides } }
+        : { workoutLog: { id: sent.kind === 'update' ? sent.logId : sent.operationId, exerciseId: sent.exerciseId ?? 'ex1',
+            date: sent.performedAt, notes: null,
+            sets: sent.sets.map((set, i) => ({ ...set, id: `set${i}`, setNumber: i + 1, weightRight: null, repsRight: null })),
+            ...overrides } };
+    return response(sent.kind === 'update' ? 200 : 201, { operationId: sent.operationId, status: 'applied', ...body });
+}
+const sentBodies = () => fetch.mock.calls.map(([, options]) => JSON.parse(options.body));
+
 function workoutReceipt(overrides = {}) {
     return { message: 'Workout logged successfully!', workoutLog: {
         id: 'log1', exerciseId: 'ex1', date: new Date().toISOString(), notes: null,
@@ -147,15 +161,16 @@ function workoutReceipt(overrides = {}) {
 }
 
 describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
-    it.each([['logWorkout', 201], ['updateWorkoutSession', 200], ['logRestDay', 201]])('confirma el contrato real de %s y conserva el recibo', async (op, status) => {
+    it.each(['logWorkout', 'updateWorkoutSession', 'logRestDay'])('confirma el contrato real de %s y conserva el recibo', async op => {
         const { api } = await import('./api.js');
         const q = await import('./offlineQueue.js');
-        const body = op === 'logRestDay'
-            ? { restLog: { id: 'rest1', userId: 'A', note: 'Día de descanso', date: new Date().toISOString() } }
-            : workoutReceipt();
-        fetch.mockImplementation(async () => {
+        let body;
+        fetch.mockImplementation(async (url, options) => {
             expect(q.getQueue()[0]).toMatchObject({ status: 'syncing', mutationDispatched: true, ownerId: 'A' });
-            return response(status, body);
+            expect(url).toMatch(/\/workouts\/sync$/);
+            const reply = accept(options);
+            body = await reply.clone().json();
+            return reply;
         });
         const result = op === 'logWorkout' ? await api.logWorkout('ex1', sets)
             : op === 'logRestDay' ? await api.logRestDay() : await api.updateWorkoutSession('log1', sets, 'ex1');
@@ -184,32 +199,23 @@ describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
     ])('no confirma 201 con %s', async (_name, override) => {
         const { api } = await import('./api.js');
         const q = await import('./offlineQueue.js');
-        fetch.mockResolvedValue(response(201, workoutReceipt(override)));
+        fetch.mockImplementation(async (_url, options) => accept(options, override));
         const result = await api.logWorkout('ex1', sets);
         expect(result).toMatchObject({ queued: true, syncStatus: 'blocked' });
         expect(q.getQueue()[0].payload.sets).toEqual(sets);
     });
-    it('un GET con series idénticas no es un recibo de la operación local', async () => {
+    it('una respuesta sin el identificador de la operación no es un recibo', async () => {
         const q = await setup();
-        fetch.mockResolvedValue(response(200, workoutReceipt().workoutLog));
+        fetch.mockResolvedValue(response(201, workoutReceipt()));
         await q.replayOfflineQueue();
-        expect(q.getQueue()[0].status).toBe('conflict');
-        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(q.getQueue()[0]).toMatchObject({ status: 'blocked', reason: 'invalid_receipt' });
     });
-    it('una edición offline nunca reenvía PUT aunque sus series remotas sean iguales', async () => {
+    it('una edición diferida nunca fuerza el reemplazo', async () => {
         const q = await setup('updateWorkoutSession', { logId: 'log1', exerciseId: 'ex1', sets });
-        fetch.mockResolvedValue(response(200, workoutReceipt().workoutLog));
+        fetch.mockImplementation(async (_url, options) => accept(options));
         await q.replayOfflineQueue();
-        expect(q.getQueue()[0].status).toBe('conflict');
-        expect(fetch.mock.calls[0][1].method).toBeUndefined();
-        expect(fetch).toHaveBeenCalledTimes(1);
-    });
-    it('null remoto no autoriza un nuevo POST ambiguo', async () => {
-        const q = await setup();
-        fetch.mockResolvedValue(response(200, null));
-        await q.replayOfflineQueue();
-        expect(q.getQueue()[0]).toMatchObject({ status: 'blocked', reason: 'unsafe_create' });
-        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(sentBodies()[0]).toMatchObject({ kind: 'update', logId: 'log1' });
+        expect(sentBodies()[0].force).toBeUndefined();
     });
     it('401 queda pausado hasta una recuperación de autenticación explícita', async () => {
         const q = await setup();
@@ -218,10 +224,10 @@ describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
         await q.replayOfflineQueue();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(q.getQueue()[0].status).toBe('paused');
-        fetch.mockImplementation(async () => response(200, workoutReceipt().workoutLog));
+        fetch.mockImplementation(async (_url, options) => accept(options));
         await q.replayOfflineQueue({ resumeAuth: true });
         expect(fetch).toHaveBeenCalledTimes(2);
-        expect(q.getQueue()[0].status).toBe('conflict');
+        expect(q.getQueue()).toHaveLength(0);
     });
     it('respeta Retry-After con fecha HTTP incluso si supera el backoff máximo', async () => {
         const q = await setup();
@@ -230,16 +236,14 @@ describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
         await q.replayOfflineQueue();
         expect(q.getQueue()[0].nextRetryAt).toBe(deadline);
     });
-    it('cinco errores consecutivos bloquean sin perder ni seguir reintentando', async () => {
+    it('los errores repetidos espacian los reintentos hasta 5 minutos, sin bloquear', async () => {
         const q = await setup();
         fetch.mockImplementation(async () => response(503));
         await q.replayOfflineQueue();
-        for (let i = 1; i < 5; i++) await vi.advanceTimersByTimeAsync(q.getQueue()[0].nextRetryAt - Date.now());
-        expect(fetch).toHaveBeenCalledTimes(5);
-        expect(q.getQueue()[0]).toMatchObject({ status: 'blocked', reason: 'retry_limit', attempts: 5 });
-        await vi.advanceTimersByTimeAsync(3600000);
-        expect(fetch).toHaveBeenCalledTimes(5);
-        expect(q.getQueue()[0].payload.sets).toEqual(sets);
+        for (let i = 1; i < 10; i++) await vi.advanceTimersByTimeAsync(q.getQueue()[0].nextRetryAt - Date.now());
+        expect(fetch).toHaveBeenCalledTimes(10);
+        expect(q.getQueue()[0]).toMatchObject({ status: 'temporary_error', attempts: 10, payload: { sets } });
+        expect(q.getQueue()[0].nextRetryAt - Date.now()).toBe(300000);
     });
     it('timeout conserva y aplica backoff', async () => {
         const q = await setup();
@@ -260,7 +264,7 @@ describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
         const storage = await import('./offlineQueue.js');
         expect(storage.getQueue()[0]).toMatchObject({ payload: { sets }, nextRetryAt: Date.now() + 5000 });
     });
-    it('respuesta perdida tras POST no genera otro POST después de reiniciar', async () => {
+    it('respuesta perdida: tras reiniciar se repite la misma operación, no una nueva', async () => {
         const { api } = await import('./api.js');
         fetch.mockRejectedValueOnce(new TypeError('response lost'));
         const result = await api.logWorkout('ex1', sets);
@@ -269,11 +273,13 @@ describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
         vi.resetModules();
         vi.setSystemTime(Date.now() + 6000);
         const { replayOfflineQueue } = await import('./api.js');
-        fetch.mockImplementation(async () => response(200, workoutReceipt().workoutLog));
+        fetch.mockImplementation(async (_url, options) => accept(options));
         await replayOfflineQueue();
-        expect(fetch.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1);
+        const [first, second] = sentBodies();
+        expect(second).toEqual(first);
         const { getQueue } = await import('./offlineQueue.js');
-        expect(getQueue()[0]).toMatchObject({ status: 'conflict', mutationDispatched: true, payload: { sets } });
+        expect(getQueue({ includeSynced: true })).toHaveLength(1);
+        expect(getQueue()).toHaveLength(0);
     });
     it('cambio de cuenta durante una petición no usa el token nuevo ni confirma', async () => {
         const { api } = await import('./api.js');
@@ -307,22 +313,23 @@ describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
         const q = await setup();
         session('B');
         q.enqueueWrite('logWorkout', { exerciseId: 'b1', sets });
-        fetch.mockResolvedValue(response(200, null));
+        fetch.mockImplementation(async () => response(503));
         await q.replayOfflineQueue();
         expect(fetch).toHaveBeenCalledTimes(1);
-        expect(fetch.mock.calls[0][0]).toContain('exerciseId=b1');
+        expect(sentBodies()[0].exerciseId).toBe('b1');
         expect(q.getQueue()).toHaveLength(2);
     });
-    it('segundo envío del mismo ejercicio conserva ambas versiones sin repetir POST', async () => {
+    it('un segundo envío del mismo ejercicio espera al primero y conserva ambas versiones', async () => {
         const { api } = await import('./api.js');
         fetch.mockRejectedValue(new TypeError('offline'));
         await api.logWorkout('ex1', sets);
         const changed = [{ ...sets[0], reps: 8 }];
         const result = await api.logWorkout('ex1', changed);
-        expect(result).toMatchObject({ queued: true, syncStatus: 'conflict' });
+        expect(result).toMatchObject({ queued: true, syncStatus: 'pending' });
         expect(fetch).toHaveBeenCalledTimes(1);
         const q = (await import('./offlineQueue.js')).getQueue();
         expect(q.map(item => item.payload.sets)).toEqual([sets, changed]);
+        expect(q[1].dependsOn).toBe(q[0].id);
     });
     it('dos módulos/pestañas conservan sus appends independientes', async () => {
         const first = await import('./offlineQueue.js');
@@ -386,26 +393,27 @@ describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
         expect(await api.logWorkout('ex1', sets)).toMatchObject({ queued: true, syncStatus: 'pending' });
         expect(fetch).not.toHaveBeenCalled();
     });
-    it('descanso incierto no se duplica automáticamente', async () => {
+    it('un descanso incierto se repite con el mismo identificador', async () => {
         const { api, replayOfflineQueue } = await import('./api.js');
-        fetch.mockRejectedValue(new TypeError('response lost'));
+        fetch.mockRejectedValueOnce(new TypeError('response lost'));
         await api.logRestDay();
         clearRetryTimers();
         vi.setSystemTime(Date.now() + 6000);
+        fetch.mockImplementation(async (_url, options) => accept(options));
         await replayOfflineQueue();
-        expect(fetch).toHaveBeenCalledTimes(1);
-        expect((await import('./offlineQueue.js')).getQueue()[0]).toMatchObject({ status: 'blocked', reason: 'uncertain_write' });
+        expect(sentBodies()[1].operationId).toBe(sentBodies()[0].operationId);
+        expect((await import('./offlineQueue.js')).getQueue()).toHaveLength(0);
     });
-    it('un conflicto anterior detiene FIFO sin un temporizador de cero infinito', async () => {
+    it('un conflicto anterior no frena a los demás ni deja temporizadores', async () => {
         const q = await setup();
-        const second = q.enqueueWrite('logWorkout', { exerciseId: 'ex2', sets });
+        q.enqueueWrite('logWorkout', { exerciseId: 'ex2', sets });
         q.updateQueueItem(q.item.id, { status: 'conflict' });
-        q.updateQueueItem(second.id, { status: 'temporary_error', nextRetryAt: Date.now() - 1 });
+        fetch.mockImplementation(async (_url, options) => accept(options));
         await q.replayOfflineQueue();
         await vi.advanceTimersByTimeAsync(60000);
-        expect(fetch).not.toHaveBeenCalled();
+        expect(sentBodies().map(body => body.exerciseId)).toEqual(['ex2']);
         expect(vi.getTimerCount()).toBe(0);
-        expect(q.getQueue()).toHaveLength(2);
+        expect(q.getQueue()).toHaveLength(1);
     });
     it('un recibo confirmado no retrocede por una inspección tardía', async () => {
         const q = await setup();
@@ -432,7 +440,7 @@ describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
         };
         fetch.mockImplementation(async (_url, options) => {
             expect(JSON.parse(options.body).sets).toEqual(sets);
-            return response(201, workoutReceipt());
+            return accept(options);
         });
         expect(await api.logWorkout('ex1', editable)).toMatchObject({ syncStatus: 'synced' });
     });
@@ -444,7 +452,7 @@ describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
             try { return await callback({}); } finally { held = false; }
         };
         let finish;
-        fetch.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+        fetch.mockImplementation((_url, options) => new Promise(resolve => { finish = () => resolve(accept(options)); }));
         const { api } = await import('./api.js');
         const sending = api.logWorkout('ex1', sets);
         vi.resetModules();
@@ -452,7 +460,7 @@ describe('confirmaciones, reinicio y concurrencia de sincronización', () => {
         await otherTab.replayOfflineQueue();
         expect(fetch).toHaveBeenCalledTimes(1);
         expect((await import('./offlineQueue.js')).getQueue()[0].status).toBe('syncing');
-        finish(response(201, workoutReceipt()));
+        finish();
         expect(await sending).toMatchObject({ syncStatus: 'synced' });
         expect((await import('./offlineQueue.js')).getQueue()).toHaveLength(0);
     });

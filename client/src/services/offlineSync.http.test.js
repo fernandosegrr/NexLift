@@ -38,11 +38,18 @@ beforeEach(async () => {
         let raw = '';
         for await (const chunk of req) raw += chunk;
         const body = JSON.parse(raw);
-        remote = { id: 'http-log', exerciseId: body.exerciseId, notes: body.notes ?? null,
-            date: new Date().toISOString(), sets: body.sets };
+        const reply = (status, payload) => {
+            res.writeHead(status, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(payload));
+        };
+        if (mode === 'unavailable') return reply(503, { error: 'temporary' });
+        if (mode === 'conflict') return reply(409, { error: 'conflict', code: 'SYNC_CONFLICT', workoutLog: remote });
+        // Same contract as the server: a known operation id returns what it created.
+        if (remote?.id === body.operationId) return reply(200, { operationId: body.operationId, status: 'replayed', workoutLog: remote });
+        remote = { id: body.operationId, exerciseId: body.exerciseId, notes: body.notes ?? null,
+            date: body.performedAt, sets: body.sets };
         if (mode === 'lost-response') { req.socket.destroy(); return; }
-        res.writeHead(201, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ workoutLog: remote }));
+        reply(201, { operationId: body.operationId, status: 'applied', workoutLog: remote });
     });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -68,27 +75,29 @@ it('HTTP real: POST persistido con socket perdido no se duplica tras reinicio', 
     mode = 'lost-response';
     const { submitWorkoutWrite } = await import('./offlineSync.js');
     expect(await submitWorkoutWrite(baseUrl, 'logWorkout', { exerciseId: 'ex1', sets, notes: null })).toMatchObject({ queued: true });
-    expect(remote.sets).toEqual(sets);
+    const stored = structuredClone(remote);
+    expect(stored.sets).toEqual(sets);
     // Advance beyond the persisted retry deadline, then reconstruct all modules.
     vi.setSystemTime(Date.now() + 6000);
     vi.resetModules();
     const { replayQueue } = await import('./offlineSync.js');
     mode = 'normal';
     await replayQueue(baseUrl);
-    expect(requests.map(req => req.method)).toEqual(['POST', 'GET']);
-    expect((await import('./offlineQueue.js')).getQueue()[0]).toMatchObject({ status: 'conflict', remote: { sets }, payload: { sets } });
+    expect(requests.map(req => req.method)).toEqual(['POST', 'POST']);
+    expect(remote).toEqual(stored);
+    expect((await import('./offlineQueue.js')).getQueue()).toHaveLength(0);
 });
-it('HTTP real: una versión remota distinta se conserva sin PUT/POST', async () => {
+it('HTTP real: una versión remota distinta se conserva para revisión', async () => {
+    mode = 'conflict';
     const q = await import('./offlineQueue.js');
     q.enqueueWrite('logWorkout', { exerciseId: 'ex1', sets });
     remote = { id: 'remote-other', exerciseId: 'ex1', date: new Date().toISOString(), sets: [{ weight: 10, reps: 2 }] };
     const original = structuredClone(remote);
     await (await import('./offlineSync.js')).replayQueue(baseUrl);
     expect(remote).toEqual(original);
-    expect(requests.map(req => req.method)).toEqual(['GET']);
-    expect(q.getQueue()[0]).toMatchObject({ status: 'conflict', remote: original, payload: { sets } });
+    expect(q.getQueue()[0]).toMatchObject({ status: 'conflict', remote: { workoutLog: original }, payload: { sets } });
 });
-it('HTTP real: 503 retiene FIFO y reiniciar respeta el plazo de reintento', async () => {
+it('HTTP real: 503 conserva ambas y reiniciar respeta el plazo de reintento', async () => {
     mode = 'unavailable';
     const q = await import('./offlineQueue.js');
     const a = q.enqueueWrite('logWorkout', { exerciseId: 'ex1', sets });
@@ -96,9 +105,10 @@ it('HTTP real: 503 retiene FIFO y reiniciar respeta el plazo de reintento', asyn
     await (await import('./offlineSync.js')).replayQueue(baseUrl);
     vi.resetModules();
     await (await import('./offlineSync.js')).replayQueue(baseUrl);
-    expect(requests.map(req => req.method)).toEqual(['GET']);
+    expect(requests).toHaveLength(2);
     expect(q.getQueue().map(item => item.id)).toEqual([a.id, b.id]);
-    // Stop timers by moving the head to a retained review state.
-    q.updateQueueItem(a.id, { status: 'blocked', reason: 'retry_limit' });
+    // Stop the pending retry timer of this module before the server closes.
+    q.updateQueueItem(a.id, { status: 'blocked', reason: 'validation' });
+    q.updateQueueItem(b.id, { status: 'blocked', reason: 'validation' });
     await (await import('./offlineSync.js')).replayQueue(baseUrl);
 });

@@ -122,7 +122,7 @@ Página crítica para registrar el entrenamiento activo. Series-first (lo primer
 - **Calculadora de Calentamiento:** Panel `<details>` colapsable con rampa 40/60/80% y tabla libre de porcentajes.
 - **Chip de Objetivo:** Si el ejercicio tiene un `Goal` activo, muestra la meta de la semana actual calculada por `goalPlanner.js`.
 - **Soporte Unilateral:** Campos independientes para lado izquierdo y derecho; la progresión se rige por el lado débil.
-- **Cola Offline:** Si falla la red, guarda localmente, avisa con badge amarillo y encola para sincronizar al volver la conexión.
+- **Cola Offline:** sin señal se guarda en el teléfono, el formulario sigue mostrando las series y se envían solas al volver la conexión.
 - **Resumen Post-Sesión & PDF:** Al finalizar el día, muestra resumen con volumen total, PRs rotos y descarga instantánea del PDF de la sesión (`sessionPdf.js`).
 
 ### 3. Rutinas (`Routines.jsx`) y Detalle (`RoutineDetail.jsx`)
@@ -382,7 +382,8 @@ Todos los endpoints (salvo registro, login, recuperación, VAPID key y health) r
 - `PUT /api/exercises/:id/muscle` — Clasifica el grupo muscular y lo propaga a homónimos.
 
 ### Entrenamientos y Registro
-- `GET /api/workouts/today-log?exerciseId=X` — Revisa si ya existe un log hoy en CDMX para evitar duplicados en offline replay.
+- `POST /api/workouts/sync` — Entrega idempotente de lo guardado en el teléfono (crear, editar, descanso).
+- `GET /api/workouts/today-log?exerciseId=X` — Consulta si hay un log hoy en CDMX (lo usan clientes anteriores).
 - `POST /api/workouts/log` — Registra una sesión completa de un ejercicio (crea un nuevo `WorkoutLog` con sus `SetLog`).
 - `GET /api/workouts/:logId` — Obtiene el detalle de un registro de entrenamiento.
 - `PUT /api/workouts/:logId` — Reemplaza todas las series de un log (usado por EditSession y por sesiones parciales). Recalcula PRs.
@@ -474,10 +475,11 @@ Cualquier modal, menú emergente o visor de fotos con `fixed inset-0` **DEBE** e
 - Agendar un recordatorio nuevo sobrescribe automáticamente el recordatorio pendiente anterior.
 - Al cargar datos preexistentes en `Workout.jsx`, sincroniza siempre `prevSetsSnapshotRef.current` para evitar que el efecto detecte las series viejas como recién completadas y dispare avisos fantasma.
 
-### 8. Registro Offline y Reconciliación Anti-Duplicados
-- Si la conexión falla en el gimnasio, `safeFetch` detecta el error de red (`err.isNetworkError = true`) y encola la operación en `localStorage` (`nexlift_offline_queue`).
-- Para evitar llamadas recursivas infinitas (`RangeError: Maximum call stack size exceeded`), `getQueue()` **nunca** debe notificar a los suscriptores al podar registros viejos; solo las mutaciones explícitas (`enqueueWrite`, `removeFromQueue`) notifican a la UI.
-- Estado en `19cfc6e` (`client/src/services/offlineSync.js`): el reintento **solo consulta**. Nunca reenvía el POST/PUT: deja el elemento en `blocked`/`conflict` para revisión.
+### 8. Registro offline: exactamente una vez
+- Cada guardado se anota en `localStorage` antes de enviarse a `POST /api/workouts/sync`; el id de la operación es la clave primaria de la fila creada, así que repetirlo no duplica.
+- No quites el control de conflictos (`SYNC_CONFLICT`) ni el `baseSets` de las ediciones: son lo que impide sobrescribir o duplicar lo que llegó por el Atajo u otro equipo.
+- `getQueue()` **nunca** notifica a los suscriptores; solo las mutaciones explícitas lo hacen (si no, hay recursión).
+- El detalle está en la sección "Registro offline" de `CLAUDE.md`.
 
 ### 9. Preservación del Historial de Ejercicios (Papelera del Sistema)
 - `WorkoutLog` está vinculado a `Exercise` con `onDelete: Restrict` en la lógica de negocio.

@@ -259,8 +259,20 @@ Reclasifica el grupo muscular de un ejercicio y lo propaga a todos los ejercicio
 ## 5. Entrenamientos y Registro (`/api/workouts`)
 
 ### `GET /api/workouts/today-log?exerciseId=X`
-Verifica si ya existe un `WorkoutLog` registrado hoy (en horario CDMX) para el ejercicio especificado. Utilizado para anti-duplicados en offline replay.
+Devuelve si ya existe un `WorkoutLog` de hoy (CDMX) para el ejercicio. Lo usaban los clientes anteriores al reintentar.
 - **Respuesta (200 OK):** `{ "exists": true, "log": { "id": "log123", ... } }` o `{ "exists": false }`.
+
+### `POST /api/workouts/sync`
+Entrega un guardado del teléfono. Repetir el mismo `operationId` no duplica.
+- **Body:** `operationId` (8–64 caracteres `A-Za-z0-9._-`), `kind` (`create` | `update` | `rest`), `performedAt` (ISO), `force` (booleano, opcional).
+  - `create`: `exerciseId`, `sets`, `notes`.
+  - `update`: `logId`, `sets`, `baseSets` (las series que se veían al editar).
+  - `rest`: `note`.
+- **Respuesta:** `{ operationId, status, workoutLog | restLog }` con `status`:
+  - `applied` (201 al crear, 200 al editar),
+  - `replayed` (200, ya estaba aplicado),
+  - `deduplicated` (200, había una sesión igual).
+- **Errores:** `400 SYNC_INVALID`; `404 SYNC_TARGET_MISSING`; `409 SYNC_CONFLICT` (con la sesión del servidor; `force: true` para guardarla de todos modos); `409 SYNC_ID_IN_USE`.
 
 ### `POST /api/workouts/log`
 Registra una sesión completa para un ejercicio. Crea un nuevo `WorkoutLog` y recalcula los PRs correspondientes.
